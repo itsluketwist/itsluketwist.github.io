@@ -12,7 +12,7 @@ main:
 
   - date: October 2026
     text: "Presented at <b>EMNLP 2026</b>: <i>Library Hallucinations in LLM-Generated Code: A Risk Analysis Grounded in Developer Queries</i>."
-    url: https://aclanthology.org/2026.emnlp-main.78/
+    poster: ./assets/posters/emnlp-realistic-library-hallucinations.pdf
 
   - date: October 2026
     text: "New preprint on arXiv: <i>Software Engineering for AI-Driven Science</i>."
@@ -35,7 +35,7 @@ main:
 
   - date: July 2026
     text: "Presented at <b>ACL 2026</b>: <i>A Study of LLMs' Preferences for Libraries and Programming Languages</i>."
-    url: https://aclanthology.org/2026.findings-acl.15/ 
+    poster: ./assets/posters/acl-llm-code-bias.pdf
 
   - date: June 2026
     text: "Presented at the <b>King's College London Informatics Industry Showcase</b>: <i>Library Hallucinations in LLMs: Risk Analysis Grounded in Developer Queries</i>."
@@ -57,7 +57,7 @@ main:
 
   - date: April 2026
     text: "Presented at <b>MSR 2026</b>: <i>A Study of Library Usage in Agent-Authored Pull Requests</i>."
-    url: https://2026.msrconf.org/details/msr-2026-mining-challenge/2/A-Study-of-Library-Usage-in-Agent-Authored-Pull-Requests
+    poster: ./assets/posters/msr-agent-library-usage.pdf
 
   - date: January 2026
     text: "Paper accepted to <b>MSR 2026</b>: <i>A Study of Library Usage in Agent-Authored Pull Requests</i>."

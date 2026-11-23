@@ -1,0 +1,9 @@
+@misc{twistBeyondCorrectness2026,
+  title = {{Evaluating LLM-generated code beyond correctness}},
+  author = {Twist, Lukas},
+  year = {2026},
+  month = {November},
+  date = {2026-11-23},
+  howpublished = {Blog post},
+  url = {https://www.lukastwist.com/blog/beyond-correctness/},
+}

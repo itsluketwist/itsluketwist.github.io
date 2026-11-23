@@ -35,6 +35,8 @@ main:
     venues:
       - name: NeurIPS
         full: Conference on Neural Information Processing Systems
+      - name: MSR
+        full: International Conference on Mining Software Repositories
 
 industry:
 

@@ -20,10 +20,9 @@ If you’re a researcher or practitioner working in these areas and are interest
 ## Research Interests
 
 <div style="padding-left: 15px;">
-  <div style="margin-bottom: 8px;"><i class="fas fa-angle-right" style="margin-right: 8px;color:#e65100;"></i><b>LLM Code Generation (LLM4Code)</b></div>
-  <div style="margin-bottom: 8px;"><i class="fas fa-angle-right" style="margin-right: 8px;color:#e65100;"></i><b>LLM Programming Language Choices & Bias</b></div>
-  <div style="margin-bottom: 8px;"><i class="fas fa-angle-right" style="margin-right: 8px;color:#e65100;"></i><b>Library Usage in LLM-Generated Code</b></div>
-  <div><i class="fas fa-angle-right" style="margin-right: 8px;color:#e65100;"></i><b>LLM Reasoning & Coding Intelligence</b></div>
+  <div style="margin-bottom: 8px;"><i class="fas fa-angle-right" style="margin-right: 8px;color:#e65100;"></i><b>LLM Code Generation</b> — evaluation beyond correctness</div>
+  <div style="margin-bottom: 8px;"><i class="fas fa-angle-right" style="margin-right: 8px;color:#e65100;"></i><b>LLM Library Usage</b> — how models choose and use libraries</div>
+  <div><i class="fas fa-angle-right" style="margin-right: 8px;color:#e65100;"></i><b>LLM Post-Training</b> — for code and reasoning</div>
 </div>
 
 {% include_relative _includes/news.md %}

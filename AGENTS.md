@@ -88,8 +88,9 @@ and `assets/`, not in the HTML/Liquid templates.
    XMP `dc:title`. Write to a temporary copy first and check that it renders the same as
    the original before replacing it. Redo this every time the poster is re-exported.
 3. Add/update the `poster:` field on the paper's entry.
-4. Add a news item: `"Presented at <b>VENUE YYYY</b>: <i>Full Paper Title</i>."`, with the
-   paper's `url:` (proceedings page) when it has one.
+4. Add a news item: `"Presented at <b>VENUE YYYY</b>: <i>Full Paper Title</i>."`, with
+   `poster: ./assets/posters/<venue>-<paper-slug>.pdf` instead of a `url:` (the news item
+   then links to the poster, like `graphic:` does for acceptances).
 
 ### New blog post
 
