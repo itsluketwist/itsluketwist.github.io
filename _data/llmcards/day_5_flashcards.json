@@ -1,0 +1,765 @@
+{
+  "schema_version": 1,
+  "cards": [
+    {
+      "id": "sft-pretrain-instruct-long",
+      "area": "SFT Fundamentals",
+      "topic": "Training Objectives",
+      "length": "long",
+      "question": "How do pretraining, instruction tuning and SFT differ, and how does teacher forcing work?",
+      "answer": "- **Pretraining:** Gives an initially untrained model broad language abilities and knowledge using large text/code corpora and next-token prediction.\n- **Instruction tuning:** Adapts a pretrained model to follow instructions and conversation formats, commonly through SFT on chat examples.\n- **SFT:** General supervised adaptation to instructions, tasks, domains, tools or code; instruction tuning is one application.\n- **Objective:** Pretraining and standard SFT both minimise next-token cross-entropy, often with different supervision masks and data distributions.\n- **Teacher forcing:** Supply the ground-truth preceding tokens rather than feeding back sampled predictions; causal next-token predictions can be computed in parallel, like prefill."
+    },
+    {
+      "id": "sft-dataset-long",
+      "area": "SFT Fundamentals",
+      "topic": "Data Preparation",
+      "length": "long",
+      "question": "How is an SFT dataset prepared, including chat templates, tokenisation and training targets?",
+      "answer": "- **Examples:** Store input prompts and desired assistant responses, optionally reasoning traces and tool messages.\n- **Chat template:** Serialises roles, message boundaries and special tokens in the format expected by the model.\n- **Tokenisation:** Converts the formatted sequence into `input_ids`; `labels` hold next-token targets and ignored positions (`-100`).\n- **Targets:** Usually supervise assistant responses, not user prompts; target masks are independent of chat-template formatting.\n- **Causal shift:** Logits at position `t` predict token `t+1`; many causal-LM training APIs apply this shift internally when given labels.\n- **Training step:** Compute the masked cross-entropy, backpropagate, and update the model; handle padding, truncation and EOS correctly."
+    },
+    {
+      "id": "sft-masking-long",
+      "area": "SFT Fundamentals",
+      "topic": "Loss Masking",
+      "length": "long",
+      "question": "How do prompt/completion masking and token-level loss masking work during SFT?",
+      "answer": "- **Loss masking:** Chooses which token predictions contribute directly to cross-entropy, while other tokens remain visible as context.\n- **Prompt/completion SFT:** Commonly mask prompt tokens so the model learns to produce the assistant answer conditioned on the user's input.\n- **Token-level labels:** Replace ignored targets with `-100` (PyTorch `ignore_index`) and keep token IDs for supervised positions.\n- **Selective supervision:** Can mask reasoning traces, tool outputs and other sections, depending on the training objective.\n- **Indirect influence:** Masked tokens can still be attended to; gradients from later supervised predictions still update shared model parameters.\n- **Attention vs loss:** Attention masks determine which tokens are visible to each other; loss masks determine which prediction errors are penalised."
+    },
+    {
+      "id": "sft-packing-long",
+      "area": "SFT Fundamentals",
+      "topic": "Efficient Training",
+      "length": "long",
+      "question": "What is sequence packing, and how do padding, attention isolation and truncation affect SFT?",
+      "answer": "- **Padding:** Batches contain sequences of different lengths; padding creates compatible shapes but can waste computation and must be ignored in the loss.\n- **Packing:** Concatenates several short examples into a long sequence to improve useful-token utilisation, especially with large context windows.\n- **Boundaries:** Simple packing uses EOS/message boundaries but may allow one example to attend to previous unrelated examples.\n- **Isolated packing:** Block-diagonal causal or variable-length attention keeps causal attention within examples while preventing cross-example dependence.\n- **Supervision:** Preserve each example's loss mask and ensure next-token targets at boundaries are handled correctly; position IDs may reset per segment.\n- **Overlong examples:** Explicitly filter, truncate or chunk them; arbitrary truncation can remove the supervised answer or necessary context."
+    },
+    {
+      "id": "sft-synthetic-long",
+      "area": "SFT Fundamentals",
+      "topic": "Synthetic Data",
+      "length": "long",
+      "question": "What are the benefits and risks of synthetic training data, and how do we ensure quality and diversity?",
+      "answer": "- **Benefit:** A teacher can generate large quantities of targeted examples cheaply, expanding coverage of tasks, domains and difficulty levels.\n- **Risks:** Incorrect answers, teacher biases, repetitive patterns and poorly matched styles can damage generalisation.\n- **Diversity:** Vary underlying tasks, domains, complexity and solution strategies—not merely superficial paraphrases.\n- **Validation:** Prefer executable checks for code/math; use filters, model-based review and calibrated human audits for less verifiable examples.\n- **Deduplication:** Remove exact and semantic near-duplicates; split at task/source level before paraphrasing to avoid train–test overlap.\n- **Contamination:** Audit against held-out benchmarks; synthetic data can expose equivalent evaluation problems without exact textual matches."
+    },
+    {
+      "id": "sft-reasoning-long",
+      "area": "SFT Fundamentals",
+      "topic": "Reasoning Supervision",
+      "length": "long",
+      "question": "How do reasoning traces and their supervision affect SFT?",
+      "answer": "- **Rationale:** Reasoning traces supply intermediate demonstrations rather than only final answers, potentially teaching useful problem-solving strategies.\n- **Quality:** Correct answers can accompany invalid reasoning; supervising such traces may reinforce flawed behaviour.\n- **Style:** Model-specific reasoning formats can differ; incompatible traces may cause distribution shifts and reasoning degradation.\n- **Masking:** Leave reasoning as input context but set its labels to `-100` so the model is not directly trained to imitate its tokens.\n- **Mismatch:** Answer-only loss conditioned on ground-truth reasoning does not ensure the model can generate that reasoning at inference.\n- **Evidence:** Compare answer-only, reasoning-supervised, reasoning-masked and mixed-data SFT on accuracy, trace validity, length and retention."
+    },
+    {
+      "id": "peft-lora-long",
+      "area": "Fine-tuning & Distillation",
+      "topic": "LoRA & QLoRA",
+      "length": "long",
+      "question": "How do LoRA and QLoRA work, and how do they compare with full fine-tuning?",
+      "answer": "- **LoRA:** Freeze a pretrained matrix `W` and train a low-rank update `ΔW = (α/r)BA` rather than modifying all of `W`.\n- **Shapes:** For `W ∈ R^(4096×4096)` and rank 16, `A ∈ R^(16×4096)` and `B ∈ R^(4096×16)`; only 131,072 adapter parameters.\n- **Efficiency:** Far fewer trainable gradients and Adam states; base weights, activations and most forward/backward computations remain.\n- **QLoRA:** Stores frozen base weights at low precision (commonly 4-bit NF4), while computations/adapters use higher precision such as BF16.\n- **Trade-offs:** QLoRA saves more memory but is not necessarily faster; adapters can be stored separately or merged into compatible base weights for inference.\n- **Capability:** Full fine-tuning is more flexible; LoRA can learn new skills but rank constraints and adapters can still affect retention."
+    },
+    {
+      "id": "ft-forgetting-long",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Capability Retention",
+      "length": "long",
+      "question": "What causes catastrophic forgetting during fine-tuning, and how can it be mitigated?",
+      "answer": "- **Forgetting:** Fine-tuning for a new task can substantially reduce performance on previously acquired tasks or capabilities.\n- **Mechanism:** Gradients optimise the new data distribution and can interfere with shared representations or shift which behaviours are elicited.\n- **Rehearsal:** Mix examples covering existing capabilities into training, instead of specialising exclusively on the new distribution.\n- **Update size:** Lower learning rates, fewer steps and early stopping can reduce damage; monitor held-out retention during training.\n- **Constraints:** Reference-policy KL, parameter freezing or PEFT can limit adaptation, but none guarantees capability preservation.\n- **Evaluation:** Separate loss of underlying ability from changes in format, prompting, response length or inference settings."
+    },
+    {
+      "id": "ft-distillation-long",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Knowledge Distillation",
+      "length": "long",
+      "question": "How does knowledge distillation work, including sequence-level and logit-based distillation?",
+      "answer": "- **Purpose:** Transfer capabilities from a teacher to a student, often using a more capable teacher and cheaper student.\n- **Sequence-level:** Generate teacher responses, optionally verify/filter them, then train the student by ordinary next-token SFT.\n- **Logit-based:** Match teacher probability distributions over possible next tokens rather than only the sampled target token.\n- **Loss:** Soft-target cross-entropy or `KL(P_teacher || P_student)`; gradients are equivalent since teacher entropy is constant.\n- **Temperature:** Softens distributions to expose information in less likely tokens; token-vocabulary alignment matters.\n- **Limits:** Teacher errors can transfer, but filtered teacher solutions and extra training can let a student outperform the teacher on some benchmarks."
+    },
+    {
+      "id": "ft-preference-capability-long",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Behaviour vs Competence",
+      "length": "long",
+      "question": "How can SFT change a model’s behavioural preferences without improving its underlying competence?",
+      "answer": "- **Mechanism:** SFT shifts the model's token distribution, changing which learned behaviours it tends to produce.\n- **Preference:** Training heavily on one language, tool or format can make that choice more likely under unconstrained prompts.\n- **Competence:** The model may still perform similarly when explicitly instructed to use an alternative; preference is not the same as ability.\n- **Test separately:** Use unconstrained prompts to measure choice and constrained prompts with functional tests to measure correctness.\n- **Other examples:** Shorter answers, altered reasoning style or increased tool calls may be behavioural changes rather than newly acquired capabilities.\n- **Retention:** Behavioural shifts can still damage practical performance, even when latent ability remains accessible under other prompts."
+    },
+    {
+      "id": "rl-on-policy-long",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policies & Data",
+      "length": "long",
+      "question": "What is the difference between on-policy and off-policy learning, and how does this relate to SFT, PPO and GRPO?",
+      "answer": "- **Distinction:** Compare the behaviour policy that produced training trajectories with the target policy being optimised.\n- **On-policy:** Use current/recent policy rollouts; **off-policy:** can train on data collected under different or much older policies.\n- **PPO/GRPO:** Typically approximately on-policy: collect rollouts, reuse them for limited optimisation steps, then refresh.\n- **Drift:** Repeatedly optimising stale rollouts creates a distribution mismatch between sampled actions and the updated policy.\n- **SFT/distillation:** Usually offline supervised learning, not conventional off-policy RL, even when the targets came from another model.\n- **Reward source:** A learned reward model versus programmatic verification does not determine whether RL is on- or off-policy."
+    },
+    {
+      "id": "rl-components-long",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Actor & Critic",
+      "length": "long",
+      "question": "What are policies, reward models, value models, baselines and advantages in LLM reinforcement learning?",
+      "answer": "- **Policy:** `πθ(y_t | x,y_<t)`, the next-token action distribution given the prompt and generated prefix.\n- **Reward:** Scores a completed output or intermediate behaviour; may come from a learned reward model or verifier.\n- **Value/critic:** Estimates expected future return from a state, often at each generation position in PPO.\n- **Baseline:** An expected-return estimate subtracted from observed returns to reduce policy-gradient variance; it is not the reference policy.\n- **Advantage:** Roughly `return − baseline`; positive/negative values indicate better/worse than expected actions.\n- **Algorithms:** PPO commonly uses a critic with GAE; GRPO uses group-relative rewards without a learned critic."
+    },
+    {
+      "id": "rl-ppo-iteration-long",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "PPO",
+      "length": "long",
+      "question": "How does PPO work, from generating rollouts to updating the policy and value model?",
+      "answer": "- **Components:** Policy/actor, frozen reference policy, reward model or verifier, and critic (possibly sharing the actor backbone).\n- **Rollouts:** Sample prompts and responses under the current policy; store sampled token log-probabilities.\n- **Feedback:** Score rollouts, estimate returns with the critic, and commonly use GAE to calculate token-level advantages.\n- **Policy update:** Teacher-force sampled completions through the current actor to get differentiable log-probabilities and clipped probability ratios.\n- **Regularisation:** Optionally penalise divergence from the frozen reference; separately train the critic toward return targets.\n- **Reuse:** Perform limited minibatch/epoch updates on the same rollouts, then collect fresh ones to limit drift."
+    },
+    {
+      "id": "rl-ppo-clipping-long",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "PPO Objectives",
+      "length": "long",
+      "question": "How do probability ratios, clipping and KL regularisation work in PPO, and why are they necessary?",
+      "answer": "- **Ratio:** `r_t = πθ(a_t|s_t) / π_old(a_t|s_t)` compares current probability with the snapshot that collected the sample.\n- **Objective:** Maximise `E[min(r_t A_t, clip(r_t,1−ε,1+ε) A_t)]` over sampled actions.\n- **Positive advantage:** Incentivise higher probability, but not further gains from this term once `r > 1+ε`.\n- **Negative advantage:** Incentivise lower probability, but not further gains once `r < 1−ε`.\n- **Clipping:** Limits the incentive for extreme within-batch policy changes; does not enforce a hard ratio bound.\n- **Reference KL:** Separately discourages deviation from a frozen reference (often the initial SFT checkpoint), not from `π_old`."
+    },
+    {
+      "id": "rl-policy-gradient-long",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policy Gradients",
+      "length": "long",
+      "question": "How does the policy-gradient objective allow rewards to update an autoregressive language model?",
+      "answer": "- **Challenge:** Sampling discrete tokens and checking rewards are not differentiable paths from scalar reward to model weights.\n- **Log-probability trick:** A simple policy-gradient loss is `L = −A log πθ(y|x)`, treating the sampled advantage as fixed during the update.\n- **Autoregressive sequence:** `log πθ(y|x) = Σ_t log πθ(y_t|x,y_<t)` across generated response tokens.\n- **Teacher forcing:** Run sampled completions back through the trainable model to obtain differentiable token log-probabilities.\n- **Direction:** Positive advantage tends to increase, negative advantage to decrease, the sampled actions' likelihoods.\n- **PPO/GRPO:** Apply ratios versus detached rollout probabilities and clipping; the ratio is 1 initially but its derivative can be nonzero."
+    },
+    {
+      "id": "rl-dpo-long",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "DPO",
+      "length": "long",
+      "question": "How does DPO work, including Bradley–Terry preferences, its loss function and its relationship to PPO and SFT?",
+      "answer": "- **Dataset:** Fixed `(prompt, preferred response, rejected response)` pairs; no separate reward or value model is required.\n- **Bradley–Terry:** `P(y_w ≻ y_l|x) = sigmoid(r_w−r_l)` models preferences through the difference in latent scalar rewards.\n- **Implicit reward:** `rθ(x,y) = β log[πθ(y|x)/π_ref(y|x)]` up to a prompt-dependent constant.\n- **Objective:** Minimise `−log sigmoid(β[(log πθ(y_w)/π_ref(y_w)) − (log πθ(y_l)/π_ref(y_l))])` for each pair.\n- **Meaning:** Increase preferred-vs-rejected likelihood odds **relative to the frozen reference**, not necessarily every winner's absolute probability.\n- **Trade-off:** DPO has an SFT-like teacher-forced optimisation loop and no online rollouts; cheaper than PPO RLHF but limited by fixed preference data."
+    },
+    {
+      "id": "grpo-process-long",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "GRPO Mechanics",
+      "length": "long",
+      "question": "How does GRPO work, from sampling rollouts through group-relative advantages to policy updates?",
+      "answer": "- **Rollouts:** Sample `G` responses per prompt from the current policy and record their token log-probabilities.\n- **Reward:** Score each response with a verifier or learned reward model, often using binary correctness for RLVR.\n- **Advantage:** Compare each completion with its group mean and typically divide by the group's reward standard deviation.\n- **Policy update:** Re-evaluate sampled tokens with teacher forcing under the current trainable policy to get differentiable log-probabilities.\n- **Objective:** Use group advantages, old/current probability ratios and PPO-style clipping; reference KL can be added.\n- **Reuse:** Optionally update several times on the same fixed rollouts/rewards, then refresh trajectories to limit policy drift."
+    },
+    {
+      "id": "grpo-advantages-long",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Advantages",
+      "length": "long",
+      "question": "How are group-relative advantages normalised, and how does GRPO differ from PPO?",
+      "answer": "- **GRPO baseline:** Compare a response to other completions of the *same prompt*, removing the need for a learned critic.\n- **Standard formula:** `A_i = (R_i − mean(R_group)) / (std(R_group) + ε)` for each group completion.\n- **Interpretation:** Above-average outputs receive positive advantages; below-average outputs receive negative advantages.\n- **Normalisation:** Scaling by group standard deviation controls reward scale, but some variants omit it because it changes prompt weighting.\n- **PPO comparison:** PPO typically estimates advantages using learned value predictions and GAE; GRPO uses group statistics.\n- **Shared mechanics:** Both use policy-gradient updates, optional reference KL, and often clipping; either can use reward models or verifiers."
+    },
+    {
+      "id": "grpo-variance-long",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Variance",
+      "length": "long",
+      "question": "What happens when GRPO groups have zero reward variance, and how can we diagnose and improve training signal?",
+      "answer": "- **No variance:** All completions have equal reward, so standard group-relative advantages are zero; no advantage-based gradient (though KL may still contribute).\n- **Diagnose:** Track all-correct, all-incorrect and mixed-reward groups separately, plus held-out accuracy—not merely mean training reward.\n- **All-correct:** Often too easy; deprioritise or introduce harder tasks while retaining sufficient curriculum coverage.\n- **All-incorrect:** Too hard or exploration too weak; try easier tasks, a useful SFT warmup, denser feedback or greater exploration.\n- **Rollout count:** For independent binary-success samples with per-completion success `p`, `P(mixed) = 1 − p^G − (1−p)^G`.\n- **Ablations:** Compare larger `G`, adaptive sampling and task difficulty under similar generation/compute budgets; check retention."
+    },
+    {
+      "id": "rlvr-design-long",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Design",
+      "length": "long",
+      "question": "What is RL with verifiable rewards, and what are the trade-offs between binary, partial-credit and learned rewards?",
+      "answer": "- **RLVR:** Use automated verification—e.g. test-suite execution or exact mathematics checks—instead of a separately learned reward model.\n- **Benefits:** Rewards can be auditable and objective; however, executing code and running verifiers can still be expensive.\n- **Binary reward:** Clear signal for full correctness but fails to distinguish nearly correct solutions from complete failures.\n- **Partial credit:** Fraction of tests passed or staged checks can yield denser feedback and help difficult tasks.\n- **Risks:** Partial credit may over-reward easy tests; format/length constraints verify compliance but not necessarily correctness.\n- **Learned reward:** Can capture subjective nuance but introduces bias, approximation errors and model-evaluation cost."
+    },
+    {
+      "id": "rlvr-failure-long",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Failure Modes",
+      "length": "long",
+      "question": "What are reward hacking, reward overfitting and sparse-reward problems, and how can they be detected and mitigated?",
+      "answer": "- **Reward hacking:** Exploit flaws in a verifier or reward mechanism to score well without satisfying the intended objective.\n- **Reward overfitting:** Optimise the training proxy/distribution but fail to generalise to unseen instances, even without exploitative behaviour.\n- **Sparse reward:** Gives little information about degrees of progress; binary failures all receive zero despite differing in quality.\n- **GRPO symptom:** All-equal rewards within a group produce zero relative advantages, regardless of average reward.\n- **Diagnose:** Compare training and independent validation rewards, inspect generations, track reward distribution and group signal.\n- **Mitigate:** Use stronger hidden tests, independent verification, diversified tasks, partial credit where defensible, curriculum/exploration or SFT warmup."
+    },
+    {
+      "id": "rl-training-stability-long",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Debugging RL",
+      "length": "long",
+      "question": "Why might KL divergence or clipping fractions spike during PPO/GRPO, and how would you diagnose training instability?",
+      "answer": "- **Reference KL:** Measures a (usually sampled/estimated) distribution shift from the frozen reference policy; a large value isn't always harmful.\n- **Clipping fraction:** Relates to ratios versus the *rollout policy*; a high value suggests many sampled token ratios are outside the clip range.\n- **Transient spikes:** Could reflect noisy or unusual batches; sustained spikes plus falling held-out accuracy warrant investigation.\n- **Within-batch drift:** Reduce learning rate or optimisation epochs per rollout batch; inspect gradient norms and ratio statistics.\n- **Reference drift:** Increase KL coefficient if deviations are excessive, recognising that over-regularisation can suppress learning.\n- **Ablation:** Check reward scales, response lengths, sampling/estimator consistency, and validation metrics; change one factor at a time."
+    },
+    {
+      "id": "design-sft-rl-long",
+      "area": "Post-training Decisions",
+      "topic": "Method Selection",
+      "length": "long",
+      "question": "When should we choose SFT, preference optimisation or RLVR, and what are their computational and learning trade-offs?",
+      "answer": "- **SFT:** Cheap and stable relative to online RL; teaches from demonstrations but needs high-quality targets compatible with the model.\n- **DPO:** Learns from preferred/rejected pairs without critic or reward model; human preference annotation can be expensive or noisy.\n- **PPO RLHF:** Uses an actor, reference, often a reward model and critic; relatively compute- and memory-intensive.\n- **RLVR:** Uses programmatic correctness checks, often with GRPO; verifiers can still be expensive and rewards sparse or gameable.\n- **Exploration:** RL can sample and reinforce new successful trajectories; it struggles when the starting policy never discovers success.\n- **Trade-offs:** Compare quality, retention, annotation/verification effort, training compute and inference cost. RL does not inherently preserve capabilities better."
+    },
+    {
+      "id": "design-sft-warmup-long",
+      "area": "Post-training Decisions",
+      "topic": "Training Curriculum",
+      "length": "long",
+      "question": "Why can combining SFT and RL be more effective than either approach alone, and when might this fail?",
+      "answer": "- **Sparse RL:** If nearly all sampled trajectories fail, rewards/advantages provide too little signal for GRPO to improve.\n- **Warmup:** SFT on validated demonstrations can increase the probability of successful trajectories before policy exploration.\n- **RL stage:** Fresh rollouts and verifier feedback can reinforce strategies beyond fixed teacher demonstrations.\n- **Failure modes:** Poor/incompatible SFT traces, reduced exploration diversity, reward weaknesses or tasks beyond the model's reach.\n- **Alternatives:** Strong SFT alone can outperform a combined pipeline at a fixed budget; more SFT is not always better.\n- **Evidence:** Compare base, SFT-only, RL-only and SFT→RL under controlled data, starting models and compute budgets."
+    },
+    {
+      "id": "design-reasoning-regress-long",
+      "area": "Post-training Decisions",
+      "topic": "Capability Diagnosis",
+      "length": "long",
+      "question": "How would you diagnose a fine-tuned model that has lost reasoning performance, shortened its responses or damaged another capability?",
+      "answer": "- **Measure broadly:** Evaluate target tasks and retention benchmarks before, during and after training.\n- **More than accuracy:** Track reasoning length, validity, output format, stop markers, token usage and decoding configuration.\n- **Behaviour vs capability:** Answer-only SFT can elicit shorter traces or premature termination without eliminating the ability to reason.\n- **Causal tests:** Compare normal and prompted/controlled extended reasoning, ideally at matched tasks and token budgets.\n- **Data/loss audit:** Check reasoning trace quality, label masking, data mixture, context truncation, chat templates and learning rate.\n- **Interpretation:** Correlation between short traces and reduced accuracy is not enough to prove that shortened reasoning caused the regression."
+    },
+    {
+      "id": "eval-decoding-long",
+      "area": "Evaluation & Methodology",
+      "topic": "Decoding",
+      "length": "long",
+      "question": "How do temperature, top-k, top-p and other decoding settings affect generation and evaluation?",
+      "answer": "- **Temperature:** Scale logits by `1/T` before softmax; higher `T` flattens, lower `T` sharpens the token distribution.\n- **Top-k:** Only the `k` highest-logit tokens are eligible for sampling; their ranking is unchanged by positive temperature scaling.\n- **Top-p:** Select the smallest highest-probability set with cumulative probability at least `p`; its size depends on temperature.\n- **Renormalisation:** Reweight surviving tokens to sum to one before sampling; temperature is applied only once even if a second softmax follows filtering.\n- **Evaluation settings:** Also control max new tokens, EOS/stop criteria, chat template, reasoning mode and extraction/parsing.\n- **Trade-off:** Sampling diversity can improve pass@k but hurt pass@1 at some temperatures; tune on validation, not the test set."
+    },
+    {
+      "id": "eval-passk-long",
+      "area": "Evaluation & Methodology",
+      "topic": "Code Generation Metrics",
+      "length": "long",
+      "question": "What are pass@1 and pass@k, and how are they estimated from repeated sampled generations?",
+      "answer": "- **pass@1:** Probability that one sampled response solves the task; with `n` samples and `c` correct, estimate `c/n` per task.\n- **pass@k:** Probability of at least one success among `k` independent attempts from the same generation distribution.\n- **Estimator:** `pass@k = 1 − C(n−c,k)/C(n,k)` for `k ≤ n`, with `C` denoting binomial combinations.\n- **Intuition:** One minus the fraction of `k`-subsets containing only failures; for `k=1` it reduces to `c/n`.\n- **Aggregation:** Calculate each task's pass@k, then average across benchmark tasks; do not confuse pass@5 with whether any of all 10 passes.\n- **Control:** Match decoding and verification settings and use enough independently sampled completions for stable estimates."
+    },
+    {
+      "id": "eval-benchmark-long",
+      "area": "Evaluation & Methodology",
+      "topic": "Benchmark Design",
+      "length": "long",
+      "question": "How should executable benchmarks be designed and validated, and how can evaluation leakage or contamination be identified?",
+      "answer": "- **Specification:** Tasks need clear requirements, interfaces and a correctness criterion tied to the intended capability.\n- **Testing:** Cover typical inputs, edge cases and incorrect implementations; merely running without crashing is insufficient.\n- **Environment:** Reproducible isolation, pinned dependencies, timeouts, resource limits and consistent answer extraction.\n- **Validation:** Reference/alternative solutions, mutation testing, automated checks and targeted manual review improve test quality.\n- **Contamination:** Audit exact/near-duplicates and semantic/source-level equivalents across training and evaluation splits.\n- **Controls:** Retrain after removing suspected overlap and evaluate on independent held-out tasks; avoid tuning repeatedly on the final test set.\n- **Nuance:** Learning a general algorithm is legitimate transfer; exposure to the exact evaluation problem or solution threatens validity."
+    },
+    {
+      "id": "eval-bootstrap-long",
+      "area": "Evaluation & Methodology",
+      "topic": "Statistics",
+      "length": "long",
+      "question": "How do bootstrap confidence intervals, paired statistical comparisons and training-seed variability help establish reliable improvements?",
+      "answer": "- **Bootstrap:** Resample evaluation tasks with replacement many times; recompute mean performance to estimate uncertainty over tasks.\n- **95% percentile CI:** Use the 2.5th and 97.5th percentiles of the bootstrap statistic; this is a repeated-sampling coverage procedure, not a 95% posterior probability.\n- **Paired comparison:** Resample the **same task indices** for both models, then compute `mean(pass_B − pass_A)` on each bootstrap sample.\n- **Inference:** A 95% CI for the paired difference excluding zero provides evidence of a difference, not proof or practical importance.\n- **Seed variability:** Independent training runs measure instability of the training method, distinct from task sampling uncertainty.\n- **Sampling:** Repeated generations add another source of uncertainty; report task, generation and training-seed variability appropriately."
+    },
+    {
+      "id": "eval-ablations-long",
+      "area": "Evaluation & Methodology",
+      "topic": "Experimental Design",
+      "length": "long",
+      "question": "How should ablations, capability-retention tests and accuracy–cost comparisons be designed to evaluate post-training methods?",
+      "answer": "- **Scope:** Evaluate target accuracy alongside retention, response behaviour, output length, training budget and inference cost.\n- **Ablation:** Remove/change one component (e.g. KL, reward type or rollout count) to isolate its contribution.\n- **Baselines:** Compare base, SFT and RL using comparable checkpoints, data, decoding and compute where practical.\n- **Controls:** Avoid attributing gains to RL if they instead reflect more training, different prompts or higher inference budgets.\n- **Retention:** Measure held-out capabilities beyond the target domain, including formatting, reasoning validity and other unintended changes.\n- **Efficiency:** Compare accuracy vs generated tokens, latency and training compute; small improvements may not justify much higher cost.\n- **Reliability:** Use untouched test sets, paired statistics, repeated generations and ideally multiple training seeds."
+    },
+    {
+      "id": "sft-input-labels-short",
+      "area": "SFT Fundamentals",
+      "topic": "Training Targets",
+      "length": "short",
+      "question": "What do `input_ids` and `labels` contain during SFT?",
+      "answer": "`input_ids` contain the tokenised context; `labels` contain next-token target IDs, with `-100` at ignored positions."
+    },
+    {
+      "id": "sft-ignore-short",
+      "area": "SFT Fundamentals",
+      "topic": "Loss Masking",
+      "length": "short",
+      "question": "What does `ignore_index=-100` do in cross-entropy?",
+      "answer": "It excludes those label positions from the loss; tokens can still contribute as context to later predictions."
+    },
+    {
+      "id": "sft-shift-short",
+      "area": "SFT Fundamentals",
+      "topic": "Training Targets",
+      "length": "short",
+      "question": "Which label does the logit at position `t` predict?",
+      "answer": "The token at position `t+1` under causal next-token training; model APIs may shift internally."
+    },
+    {
+      "id": "sft-teacher-short",
+      "area": "SFT Fundamentals",
+      "topic": "Training Objectives",
+      "length": "short",
+      "question": "What is teacher forcing?",
+      "answer": "Conditioning each token prediction on the ground-truth prefix, not on the model’s sampled earlier tokens."
+    },
+    {
+      "id": "sft-mask-v-attn-short",
+      "area": "SFT Fundamentals",
+      "topic": "Loss Masking",
+      "length": "short",
+      "question": "How does loss masking differ from attention masking?",
+      "answer": "Loss masks choose supervised positions; attention masks restrict which positions can exchange information."
+    },
+    {
+      "id": "sft-reason-mismatch-short",
+      "area": "SFT Fundamentals",
+      "topic": "Reasoning Supervision",
+      "length": "short",
+      "question": "What is the mismatch in reasoning-masked SFT?",
+      "answer": "Training predicts an answer given supplied reasoning, but inference may require generating that reasoning first."
+    },
+    {
+      "id": "sft-pack-benefit-short",
+      "area": "SFT Fundamentals",
+      "topic": "Efficient Training",
+      "length": "short",
+      "question": "What is the main computational benefit of sequence packing?",
+      "answer": "It reduces wasted padding by filling long training sequences with multiple shorter examples."
+    },
+    {
+      "id": "sft-pack-attn-short",
+      "area": "SFT Fundamentals",
+      "topic": "Efficient Training",
+      "length": "short",
+      "question": "What does block-diagonal causal attention achieve when packing?",
+      "answer": "Tokens attend causally within their own example, but cannot attend to unrelated packed examples."
+    },
+    {
+      "id": "sft-token-ids-short",
+      "area": "SFT Fundamentals",
+      "topic": "Loss Masking",
+      "length": "short",
+      "question": "Why is comparing token IDs to a numeric cutoff not a safe loss mask?",
+      "answer": "Token IDs are vocabulary indices, not positions; mask known spans or delimiter positions instead."
+    },
+    {
+      "id": "sft-truncation-short",
+      "area": "SFT Fundamentals",
+      "topic": "Data Preparation",
+      "length": "short",
+      "question": "Why can naive truncation make an SFT example useless?",
+      "answer": "It may remove the response or essential prompt context, leaving little or no meaningful supervised target."
+    },
+    {
+      "id": "lora-update-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "LoRA & QLoRA",
+      "length": "short",
+      "question": "What is the effective weight update in LoRA?",
+      "answer": "`W_eff = W_0 + (α/r)BA`, with `W_0` frozen and low-rank `A`,`B` trainable."
+    },
+    {
+      "id": "lora-count-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "LoRA & QLoRA",
+      "length": "short",
+      "question": "How many trainable parameters does rank-r LoRA add to a d×d matrix?",
+      "answer": "`2dr` parameters (ignoring biases); much fewer than `d²` when `r ≪ d`."
+    },
+    {
+      "id": "lora-memory-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "LoRA & QLoRA",
+      "length": "short",
+      "question": "Which training-memory costs does LoRA save most?",
+      "answer": "Trainable gradients and optimizer states; frozen base weights and much activation/backprop computation remain."
+    },
+    {
+      "id": "qlora-four-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "LoRA & QLoRA",
+      "length": "short",
+      "question": "What is the key difference between LoRA and QLoRA?",
+      "answer": "QLoRA stores the frozen base model in low precision, often 4-bit NF4; adapters train at higher precision."
+    },
+    {
+      "id": "qlora-speed-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "LoRA & QLoRA",
+      "length": "short",
+      "question": "Does QLoRA necessarily make training faster?",
+      "answer": "No. It mainly saves weight memory; dequantisation may introduce computational overhead."
+    },
+    {
+      "id": "forgetting-mitigate-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Capability Retention",
+      "length": "short",
+      "question": "Name three ways to reduce catastrophic forgetting.",
+      "answer": "Mix rehearsal data, reduce learning rate/use early stopping, and constrain deviation with regularisation or freezing."
+    },
+    {
+      "id": "distill-sequence-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Knowledge Distillation",
+      "length": "short",
+      "question": "What is sequence-level distillation?",
+      "answer": "Use teacher-generated responses as supervised targets to train a student with ordinary cross-entropy."
+    },
+    {
+      "id": "distill-soft-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Knowledge Distillation",
+      "length": "short",
+      "question": "What extra signal does logit distillation provide?",
+      "answer": "A teacher probability distribution over alternative next tokens, rather than only one selected target."
+    },
+    {
+      "id": "distill-kl-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Knowledge Distillation",
+      "length": "short",
+      "question": "Why are soft-target cross-entropy and teacher→student KL equivalent for training?",
+      "answer": "They differ only by teacher entropy, which is constant with respect to student parameters."
+    },
+    {
+      "id": "distill-student-short",
+      "area": "Fine-tuning & Distillation",
+      "topic": "Knowledge Distillation",
+      "length": "short",
+      "question": "Can a student outperform its teacher on accuracy?",
+      "answer": "Yes; verified/filtered teacher outputs, extra data and better optimisation can yield stronger student results."
+    },
+    {
+      "id": "rl-policy-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policies & Data",
+      "length": "short",
+      "question": "What is a policy for an autoregressive LLM?",
+      "answer": "`πθ(y_t|x,y_<t)`: the probability distribution over next-token actions given the prefix."
+    },
+    {
+      "id": "rl-onoff-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policies & Data",
+      "length": "short",
+      "question": "What distinguishes on-policy from off-policy RL?",
+      "answer": "Whether training trajectories come from the current/recent policy or a different/older behaviour policy."
+    },
+    {
+      "id": "rl-reward-onpolicy-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policies & Data",
+      "length": "short",
+      "question": "Does using a learned reward model make GRPO off-policy?",
+      "answer": "No; on-policy status depends on which policy generated the trajectories, not the reward source."
+    },
+    {
+      "id": "rl-reference-old-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "PPO Objectives",
+      "length": "short",
+      "question": "How do the rollout policy and frozen reference policy differ?",
+      "answer": "The rollout policy supplies old action probabilities for clipping; the reference anchors KL regularisation."
+    },
+    {
+      "id": "rl-baseline-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Actor & Critic",
+      "length": "short",
+      "question": "What is a baseline in policy-gradient RL?",
+      "answer": "An expected-return estimate subtracted from returns to reduce gradient variance; not the reference model."
+    },
+    {
+      "id": "rl-gae-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Actor & Critic",
+      "length": "short",
+      "question": "Which algorithm typically uses GAE: PPO or GRPO?",
+      "answer": "PPO often uses GAE with value predictions; GRPO uses group-relative reward statistics."
+    },
+    {
+      "id": "rl-pg-loss-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policy Gradients",
+      "length": "short",
+      "question": "What is the simplest advantage-weighted policy-gradient loss?",
+      "answer": "`L = −A log πθ(y|x)`, with advantage treated as fixed during that policy update."
+    },
+    {
+      "id": "rl-teacherpass-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policy Gradients",
+      "length": "short",
+      "question": "Why rerun sampled completions through the model during RL optimisation?",
+      "answer": "To obtain differentiable log-probabilities under the current weights; rollout inference usually stored detached values."
+    },
+    {
+      "id": "rl-ratio-one-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "Policy Gradients",
+      "length": "short",
+      "question": "Why can a policy ratio of 1 still give a nonzero gradient?",
+      "answer": "A function can equal 1 without a zero derivative; `∇r = ∇log πθ` at `πθ = π_old`."
+    },
+    {
+      "id": "rl-prob-ratio-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "PPO Objectives",
+      "length": "short",
+      "question": "What probability ratio is used by PPO/GRPO?",
+      "answer": "`r_t = π_current(a_t|s_t) / π_old(a_t|s_t)` for actions sampled under the old rollout policy."
+    },
+    {
+      "id": "rl-clip-positive-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "PPO Objectives",
+      "length": "short",
+      "question": "With ε=0.2 and positive advantage, where does PPO stop rewarding higher ratios?",
+      "answer": "Beyond `r_t = 1.2`, the clipped objective provides no additional incentive to increase that sampled action."
+    },
+    {
+      "id": "rl-clip-negative-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "PPO Objectives",
+      "length": "short",
+      "question": "With ε=0.2 and negative advantage, where does PPO stop rewarding lower ratios?",
+      "answer": "Below `r_t = 0.8`, the clipped objective provides no additional incentive to decrease that sampled action."
+    },
+    {
+      "id": "rl-clip-kl-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "PPO Objectives",
+      "length": "short",
+      "question": "What is the difference between clipping and reference KL?",
+      "answer": "Clipping concerns the rollout-policy ratio; reference KL discourages departure from the frozen base/SFT policy."
+    },
+    {
+      "id": "dpo-pair-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "DPO",
+      "length": "short",
+      "question": "What data does standard DPO require?",
+      "answer": "Prompt, preferred response and rejected response; no online rollout or separately trained critic is needed."
+    },
+    {
+      "id": "dpo-bradley-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "DPO",
+      "length": "short",
+      "question": "What is the Bradley–Terry preference probability?",
+      "answer": "`P(w ≻ l) = sigmoid(r_w − r_l)` for two responses with latent scalar rewards."
+    },
+    {
+      "id": "dpo-implicit-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "DPO",
+      "length": "short",
+      "question": "How does DPO define its implicit reward?",
+      "answer": "`rθ(x,y) = β log[πθ(y|x)/π_ref(y|x)]`, up to a prompt-only constant."
+    },
+    {
+      "id": "dpo-relative-short",
+      "area": "RL Fundamentals, PPO & DPO",
+      "topic": "DPO",
+      "length": "short",
+      "question": "Does DPO guarantee increasing the absolute likelihood of every winner?",
+      "answer": "No. It increases winner-vs-loser odds relative to the reference policy, not necessarily each absolute probability."
+    },
+    {
+      "id": "grpo-adv-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Advantages",
+      "length": "short",
+      "question": "What is the standard GRPO advantage formula?",
+      "answer": "`A_i = (R_i − mean(R_group)) / (std(R_group) + ε)` for responses to the same prompt."
+    },
+    {
+      "id": "grpo-zero-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Variance",
+      "length": "short",
+      "question": "What happens when all GRPO completions have the same reward?",
+      "answer": "Their relative advantages are zero; no advantage-based policy-gradient signal (though KL may contribute)."
+    },
+    {
+      "id": "grpo-groups-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Variance",
+      "length": "short",
+      "question": "Why separate all-correct and all-incorrect GRPO groups?",
+      "answer": "All-correct suggests easy/solved tasks; all-incorrect suggests overly hard tasks or insufficient exploration."
+    },
+    {
+      "id": "grpo-mixed-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Variance",
+      "length": "short",
+      "question": "What is the mixed-reward probability for G binary rollouts with success p?",
+      "answer": "`1 − p^G − (1−p)^G`, assuming independent completions with the same success probability."
+    },
+    {
+      "id": "grpo-compute-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "GRPO Mechanics",
+      "length": "short",
+      "question": "What is the number of completions for B prompts and G rollouts each?",
+      "answer": "`B × G`; optimisation minibatch size and gradient accumulation are separate quantities."
+    },
+    {
+      "id": "rlvr-binary-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Design",
+      "length": "short",
+      "question": "Why can binary correctness rewards be too sparse?",
+      "answer": "They treat every failure alike, giving no graded signal between nearly correct and completely wrong outputs."
+    },
+    {
+      "id": "rlvr-hack-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Failure Modes",
+      "length": "short",
+      "question": "What distinguishes reward hacking from reward overfitting?",
+      "answer": "Hacking exploits the reward mechanism; overfitting is failure to generalise beyond the training proxy."
+    },
+    {
+      "id": "rlvr-more-tests-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Reward Failure Modes",
+      "length": "short",
+      "question": "Why might training-test rewards rise without true code correctness improving?",
+      "answer": "The model may overfit incomplete tests or exploit verifier weaknesses; independent unseen tests are needed."
+    },
+    {
+      "id": "rl-stale-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Debugging RL",
+      "length": "short",
+      "question": "What does a high PPO/GRPO clipping fraction usually suggest?",
+      "answer": "Many current-vs-rollout action ratios are outside the clip range, often from large or repeated updates."
+    },
+    {
+      "id": "rl-kl-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Debugging RL",
+      "length": "short",
+      "question": "What does high reference-policy KL indicate?",
+      "answer": "A large estimated distributional shift from the frozen reference, not necessarily an error by itself."
+    },
+    {
+      "id": "rl-drift-fix-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Debugging RL",
+      "length": "short",
+      "question": "How can you reduce excessive within-batch policy drift?",
+      "answer": "Reduce learning rate or optimiser epochs per rollout batch, and monitor clip fractions and gradient norms."
+    },
+    {
+      "id": "rl-kl-fix-short",
+      "area": "GRPO, RLVR & Rewards",
+      "topic": "Debugging RL",
+      "length": "short",
+      "question": "How can you discourage excessive divergence from the reference policy?",
+      "answer": "Increase the KL penalty coefficient, while checking whether this prevents useful learning."
+    },
+    {
+      "id": "sft-rl-warmup-short",
+      "area": "Post-training Decisions",
+      "topic": "Training Curriculum",
+      "length": "short",
+      "question": "Why can an SFT warmup help GRPO on difficult problems?",
+      "answer": "It increases the chance of successful sampled trajectories, creating nonzero relative-reward signal."
+    },
+    {
+      "id": "sft-rl-choice-short",
+      "area": "Post-training Decisions",
+      "topic": "Method Selection",
+      "length": "short",
+      "question": "What is one advantage of RLVR over fixed-target SFT?",
+      "answer": "The model explores new responses and can reinforce discoveries without needing teacher-provided target solutions."
+    },
+    {
+      "id": "sft-rl-retention-short",
+      "area": "Post-training Decisions",
+      "topic": "Capability Diagnosis",
+      "length": "short",
+      "question": "Does RL inherently preserve pretrained capabilities better than SFT?",
+      "answer": "No; both can alter unrelated behaviours and require explicit retention evaluation."
+    },
+    {
+      "id": "eval-temp-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Decoding",
+      "length": "short",
+      "question": "How does temperature affect softmax probabilities?",
+      "answer": "Apply softmax to `logits/T`; higher T flattens, lower T sharpens token probabilities."
+    },
+    {
+      "id": "eval-topk-topp-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Decoding",
+      "length": "short",
+      "question": "What is the difference between top-k and top-p sampling?",
+      "answer": "Top-k keeps a fixed number of highest-scoring tokens; top-p keeps the smallest set reaching cumulative probability p."
+    },
+    {
+      "id": "eval-temp-order-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Decoding",
+      "length": "short",
+      "question": "Why can temperature change top-p selection but not top-k selection?",
+      "answer": "Positive temperature scaling preserves rank but changes cumulative probabilities used by top-p."
+    },
+    {
+      "id": "eval-pass1-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Code Generation Metrics",
+      "length": "short",
+      "question": "How is task-level pass@1 estimated from n generations with c correct?",
+      "answer": "`c/n` (then average task-level estimates across the benchmark)."
+    },
+    {
+      "id": "eval-passk-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Code Generation Metrics",
+      "length": "short",
+      "question": "What is the unbiased task-level pass@k estimator?",
+      "answer": "`1 − C(n−c,k)/C(n,k)` for `k≤n` with n generations and c correct."
+    },
+    {
+      "id": "eval-passk-idea-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Code Generation Metrics",
+      "length": "short",
+      "question": "What is the intuition behind the pass@k estimator?",
+      "answer": "One minus the chance that a k-subset of the sampled completions contains only failures."
+    },
+    {
+      "id": "eval-boot-paired-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Statistics",
+      "length": "short",
+      "question": "What is resampled in a paired bootstrap comparison of two models?",
+      "answer": "Task indices with replacement, identically for both models; recompute the performance difference each time."
+    },
+    {
+      "id": "eval-boot-ci-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Statistics",
+      "length": "short",
+      "question": "How is a 95% percentile bootstrap CI usually obtained?",
+      "answer": "Take the 2.5th and 97.5th percentiles of the resampled statistic or paired differences."
+    },
+    {
+      "id": "eval-seeds-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Statistics",
+      "length": "short",
+      "question": "What does evaluating multiple training seeds measure?",
+      "answer": "Variability of the training procedure across runs, not merely uncertainty from which test tasks were sampled."
+    },
+    {
+      "id": "eval-leakage-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Benchmark Design",
+      "length": "short",
+      "question": "Is learning the same general algorithm as an evaluation task always leakage?",
+      "answer": "No. Transfer of an algorithm is legitimate; exposure to the specific held-out problem or solution is concerning."
+    },
+    {
+      "id": "eval-ablation-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Experimental Design",
+      "length": "short",
+      "question": "What is the aim of an ablation study?",
+      "answer": "Isolate the contribution of a method component by changing it while controlling other relevant factors."
+    },
+    {
+      "id": "eval-length-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Experimental Design",
+      "length": "short",
+      "question": "Why report accuracy versus generated tokens after RL?",
+      "answer": "A higher score might simply require much longer outputs; compare performance at comparable inference costs."
+    },
+    {
+      "id": "eval-valid-test-short",
+      "area": "Evaluation & Methodology",
+      "topic": "Benchmark Design",
+      "length": "short",
+      "question": "What prevents evaluation of code solutions from depending on one weak test suite?",
+      "answer": "Use extensive independent hidden tests, edge cases, reference solutions and controlled execution."
+    }
+  ]
+}
