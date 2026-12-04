@@ -3,7 +3,6 @@
   shorttitle = {{SkillMOO}},
   author = {Gong, Jingzhi and Gu, Ruizhen and Fei, Zhiwei and Cao, Yazhuo and Twist, Lukas and Geiger, Alina and Han, Shuo and Sobania, Dominik and Sarro, Federica and Zhang, Jie M.},
   booktitle = {Proceedings of the 41st IEEE/ACM International Conference on Automated Software Engineering},
-  series = {ASE '26},
   location = {Munich, Germany},
   year = {2026},
   month = {October},

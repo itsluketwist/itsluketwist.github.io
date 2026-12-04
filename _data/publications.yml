@@ -23,6 +23,15 @@ main:
     bibtex: ./assets/bibtex/neurips-reasoning-collapse.txt
     poster: ./assets/posters/neurips-reasoning-collapse.pdf
 
+  - title: "Not All Code Is Equal: A Data-Centric Study of Code Complexity and LLM Reasoning"
+    authors: <b>Lukas&nbsp;Twist</b>, Shu Yang, Hanqi Yan, Jingzhi Gong, Di Wang, Helen&nbsp;Yannakoudakis &&nbsp;Jie&nbsp;M.&nbsp;Zhang
+    main: Transactions on Machine Learning Research (TMLR '26)
+    url: https://openreview.net/forum?id=HCz4ROIhUL
+    arxiv: https://arxiv.org/abs/2601.21894
+    pdf: https://openreview.net/pdf?id=HCz4ROIhUL
+    data: https://huggingface.co/datasets/itsluketwist/NotAllCodeIsEqual
+    bibtex: ./assets/bibtex/tmlr-code-complexity-reasoning.txt
+
   - title: "Library Hallucinations in LLM-Generated Code: A Risk Analysis Grounded in Developer Queries"
     authors: <b>Lukas&nbsp;Twist</b>, Mark&nbsp;Harman, Helen&nbsp;Yannakoudakis &&nbsp;Jie&nbsp;M.&nbsp;Zhang
     main: Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing (EMNLP '26)
@@ -78,15 +87,14 @@ preprint:
     code: https://github.com/SOfTwareAiLab/awesome-se4ai4sci
     bibtex: ./assets/bibtex/arxiv-se4ai4sci.txt
 
-  - title: "Not All Code Is Equal: A Data-Centric Study of Code Complexity and LLM Reasoning"
-    authors: <b>Lukas&nbsp;Twist</b>, Shu Yang, Hanqi Yan, Jingzhi Gong, Di Wang, Helen&nbsp;Yannakoudakis &&nbsp;Jie&nbsp;M.&nbsp;Zhang
-    main: arXiv preprint, January 2026
-    arxiv: https://arxiv.org/abs/2601.21894
-    pdf: https://arxiv.org/pdf/2601.21894
-    data: https://huggingface.co/datasets/itsluketwist/NotAllCodeIsEqual
-    bibtex: ./assets/bibtex/arxiv-code-complexity-reasoning.txt
-
 side:
+
+  - title: "Search-Based Context Engineering for AI Agents: Optimizing Token Usage and Task Performance"
+    where: arXiv '26
+    arxiv: https://arxiv.org/abs/2612.02484
+    pdf: https://arxiv.org/pdf/2612.02484
+    bibtex: ./assets/bibtex/arxiv-search-context-engineering.txt
+    not_first_author: true
 
   - title: "Honesty Testing of LLMs and AI Agents: A Vision for Software Engineering"
     where: arXiv '26

@@ -1,0 +1,10 @@
+@article{geigerSearchContextEngineering2026,
+  title = {{Search-Based Context Engineering for AI Agents: Optimizing Token Usage and Task Performance}},
+  author = {Geiger, Alina and Twist, Lukas and Annunziata, Giusy and Gu, Ruizhen and Rothlauf, Franz and Sobania, Dominik},
+  journal = {{arXiv preprint arXiv:2612.02484}},
+  year = {2026},
+  month = {November},
+  publisher = {arXiv},
+  doi = {10.48550/arXiv.2612.02484},
+  url = {http://arxiv.org/abs/2612.02484},
+}

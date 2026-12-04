@@ -44,7 +44,8 @@ and `assets/`, not in the HTML/Liquid templates.
    `main: arXiv preprint, <Month> <Year>` as the venue line.
 2. Create `assets/bibtex/arxiv-<paper-slug>.txt` (see BibTeX conventions below).
 3. Add a news item at the top of `_data/news.yml`:
-   `"New preprint on arXiv: <i>Full Paper Title</i>."` with the arXiv abs URL.
+   `"New preprint on arXiv: <i>Full Paper Title</i>."` with the arXiv abs URL. It always
+   links to arXiv, even after the paper is accepted and gains an online `url:`.
 4. Update the paper's local code repository (see "Project repositories" below).
 
 ### Paper accepted at a venue
@@ -60,7 +61,7 @@ and `assets/`, not in the HTML/Liquid templates.
 5. Add a news item: `"Paper accepted to <b>VENUE YYYY</b>: <i>Full Paper Title</i>."`,
    with `graphic: ./assets/graphics/<venue>-<paper-slug>.png` instead of a `url:` (the
    news item then links to the acceptance graphic). Name the graphic to match the BibTeX
-   slug; if there is no graphic yet, link to the arXiv page with `url:` instead.
+   slug; if there is no graphic yet, link with `url:` instead, to the paper's online `url:` (e.g. OpenReview, proceedings page) if it has one, otherwise arXiv.
 6. Verify the venue's location and dates (web search) rather than guessing them for the
    BibTeX `location` and `month` fields.
 7. Update the paper's local code repository (see "Project repositories" below).
@@ -200,6 +201,11 @@ Follow the style of `assets/bibtex/acl-llm-code-bias.txt`:
   (the month the conference takes place), `publisher`, then `doi`/`url`/`pages`/`isbn`
   once the proceedings exist. If the publisher isn't certain yet, leave `publisher` out
   until the proceedings are published rather than guessing.
+  Leave out `series` (e.g. `series = {MSR '26}`, added by ACM DL exports): it repeats
+  the `booktitle` and `year`, and most styles ignore it.
+- Journal papers (e.g. TMLR) are `@article` following the journal's own suggested
+  citation: for TMLR that is `journal`, `issn = {2835-8856}`, `year` and the OpenReview
+  forum `url` (no `month`), plus `note` for any certification (e.g. Featured Certification).
 - Trailing comma on every field line.
 
 ### Sidebar badge line

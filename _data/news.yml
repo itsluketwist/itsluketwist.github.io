@@ -2,6 +2,10 @@
 
 main:
 
+  - date: December 2026
+    text: "Paper accepted to <b>TMLR</b>: <i>Not All Code Is Equal: A Data-Centric Study of Code Complexity and LLM Reasoning</i>."
+    url: https://openreview.net/forum?id=HCz4ROIhUL
+
   - date: November 2026
     text: "Paper accepted to <b>EACL 2027</b>: <i>LangChoiceBench: Measuring and Explaining Programming-Language Choice in LLMs</i>."
     graphic: ./assets/graphics/eacl-langchoicebench.png

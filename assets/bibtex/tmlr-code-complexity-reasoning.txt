@@ -1,0 +1,8 @@
+@article{twistCodeComplexityReasoning2026,
+  title = {{Not All Code Is Equal: A Data-Centric Study of Code Complexity and LLM Reasoning}},
+  author = {Twist, Lukas and Yang, Shu and Yan, Hanqi and Gong, Jingzhi and Wang, Di and Yannakoudakis, Helen and Zhang, Jie M.},
+  journal = {{Transactions on Machine Learning Research}},
+  issn = {2835-8856},
+  year = {2026},
+  url = {https://openreview.net/forum?id=HCz4ROIhUL},
+}

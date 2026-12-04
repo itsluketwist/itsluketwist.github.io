@@ -3,7 +3,6 @@
   author = {Twist, Lukas and Yannakoudakis, Helen and Zhang, Jie M.},
   booktitle = {Advances in Neural Information Processing Systems},
   volume = {39},
-  series = {NeurIPS '26},
   location = {Sydney, Australia},
   year = {2026},
   month = {December},
