@@ -1,0 +1,590 @@
+{
+  "schema_version": 1,
+  "title": "GPUs",
+  "cards": [
+    {
+      "id": "day6-arithmetic-intensity",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "long",
+      "question": "What is arithmetic intensity, how do we calculate it for matrix multiplication, and which Transformer operations are typically compute-bound or memory-bandwidth-bound?",
+      "answer": "- **Arithmetic intensity:** FLOPs per byte transferred from the relevant memory level (e.g. HBM).\n- **Matrix multiplication:** for $[M,K]\\times[K,N]$, approximately $2MKN$ FLOPs and $b(MK+KN+MN)$ bytes, assuming each input is read once and output written once. For BF16/FP16, $I=MKN/(MK+KN+MN)$.\n- **Compute-bound:** limited by computational throughput; **memory-bandwidth-bound:** limited by how quickly data can be moved. The ideal roofline crossover is peak FLOP/s divided by memory bandwidth.\n- **Prefill:** QKV projections and FFNs are typically compute-bound because weights are reused across many tokens.\n- **Decoding:** small batches are typically memory-bandwidth-bound because relatively little computation is performed per weight or KV-cache read.\n- **Normalisation, residual additions and elementwise activations:** usually memory-bound because they perform few FLOPs per element transferred.\n- **Attention:** materialising $QK^\\top$ limits its ideal BF16 arithmetic intensity to approximately $d_h$ for long sequences. FlashAttention improves effective intensity by avoiding quadratic intermediate memory traffic."
+    },
+    {
+      "id": "day6-numerical-precision",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Numerical Precision",
+      "length": "long",
+      "question": "What are the differences between FP32, FP16 and BF16, and why is BF16 generally preferred for LLM training?",
+      "answer": "- **FP32:** 4 bytes, 8 exponent bits and 23 fraction bits; high range and precision.\n- **FP16:** 2 bytes, 5 exponent bits and 10 fraction bits; reduced range and precision.\n- **BF16:** 2 bytes, 8 exponent bits and 7 fraction bits; similar dynamic range to FP32 but lower precision than FP16.\n- **Range vs precision:** the exponent determines representable magnitudes; the fraction determines how finely spaced representable values are.\n- BF16 enables efficient computation and reduced memory use while retaining a large dynamic range. FP16 is more susceptible to overflow and underflow.\n- Neural networks are generally tolerant of BF16 rounding errors, particularly when sensitive calculations use FP32."
+    },
+    {
+      "id": "day6-mixed-precision",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Numerical Precision",
+      "length": "long",
+      "question": "How does mixed-precision training work, why are certain operations performed in FP32, and what is loss scaling?",
+      "answer": "- **Mixed precision:** uses different numerical precisions for different operations during training.\n- Large matrix multiplications and activations typically use BF16 or FP16 for higher throughput and reduced memory consumption.\n- Numerically sensitive operations, matrix multiplication accumulation, master weights and optimiser states often use FP32; exact choices depend on the implementation.\n- **FP32 master weights** allow small parameter updates to accumulate without being lost through rounding.\n- **Loss scaling:** multiply the loss before backpropagation to increase gradient magnitudes and reduce underflow; unscale gradients before clipping and updating.\n- Dynamic loss scaling adjusts the scale to manage overflow and underflow. BF16 generally does not need loss scaling because of its larger dynamic range."
+    },
+    {
+      "id": "day6-training-memory",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "long",
+      "question": "What are the main sources of memory consumption during LLM training and inference, and how do they scale?",
+      "answer": "- **Model weights:** needed for training and inference; scale with the total parameter count and bytes per parameter.\n- **Gradients:** one per trainable parameter; memory is independent of batch size and sequence length.\n- **Optimiser states:** scale with trainable parameters. AdamW maintains two running moments per parameter, often in FP32; mixed precision may also retain FP32 master weights.\n- **Activations:** retained during training for backpropagation; scale with microbatch size, sequence length and model architecture.\n- **KV cache:** used during autoregressive inference; scales with batch size, context length, number of layers, KV heads and head dimension. Standard SFT does not normally retain a persistent KV cache.\n- Inference needs temporary activations but not gradients, optimiser states or activations retained for backpropagation, making it considerably less memory-intensive."
+    },
+    {
+      "id": "day6-gradient-accumulation",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "long",
+      "question": "How does gradient accumulation work, why does it reduce memory requirements, and when are gradients averaged, clipped and applied?",
+      "answer": "- **Gradient accumulation:** accumulate gradients across multiple microbatches before performing a single optimiser update.\n- Each microbatch runs a forward and backward pass, adding its gradients into the existing gradient buffer.\n- Gradients are averaged appropriately over contributing samples or tokens, e.g. by scaling microbatch losses before backward. Unequal token counts require token-weighted averaging for a token-mean objective.\n- **Effective batch size** = microbatch size × accumulation steps × data-parallel workers.\n- Reduces activation memory because only one microbatch needs to retain its activations at a time; does not reduce gradient memory or the mathematical FLOP count.\n- After accumulation, averaging and any loss unscaling, **global norm clipping** rescales gradients by $\\min(1,c/\\|g\\|_2)$ for threshold $c$, preserving direction.\n- The optimiser updates its internal states and model parameters, and gradients are cleared before the next accumulation window."
+    },
+    {
+      "id": "day6-activation-checkpointing",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "long",
+      "question": "What is activation checkpointing, how does it work, and what are its trade-offs?",
+      "answer": "- **Activation checkpointing** (gradient checkpointing) reduces training memory by retaining only selected forward-pass activations.\n- Missing activations are recomputed during backpropagation by repeating parts of the forward pass from saved checkpoints.\n- A classic **compute–memory trade-off:** less activation memory but additional computation.\n- Enables training with longer sequences, larger microbatches or larger models within a fixed memory budget.\n- Does not directly reduce parameter, gradient or optimiser-state memory."
+    },
+    {
+      "id": "day6-sft-grpo",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "long",
+      "question": "Why is GRPO more computationally and memory intensive than SFT, and how does it compare with PPO?",
+      "answer": "- **SFT:** known target completions allow parallel teacher forcing followed by backpropagation.\n- **GRPO:** generates multiple autoregressive rollouts per prompt, evaluates rewards and estimates group-relative advantages.\n- Rollouts are expensive because generation is sequential and typically memory-bandwidth-bound at small batches.\n- GRPO then performs a differentiable forward and backward pass over the generated completions to update the policy.\n- Additional memory can include rollout KV caches, stored old-policy log probabilities and reference-model weights.\n- **PPO** typically requires a learned critic to estimate advantages; GRPO avoids this by comparing rewards within a group.\n- Both may use a reference model for KL regularisation. **RLVR** can replace a learned reward model with verifiable reward functions."
+    },
+    {
+      "id": "day6-flashattention",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "long",
+      "question": "What problem does FlashAttention solve, how does it use tiling, online softmax and recomputation, and how does it affect computational and memory complexity?",
+      "answer": "- Conventional attention materialises $T\\times T$ score and probability matrices, requiring quadratic memory and expensive HBM transfers.\n- **Tiling:** process blocks of queries, keys and values in fast on-chip memory; reuse loaded data.\n- **Kernel fusion:** calculate scores, masking, softmax contributions and weighted value contributions together without writing full intermediate attention matrices to HBM.\n- **Online softmax:** maintain a running maximum, denominator and weighted sum of value vectors per query. Rescale previous contributions if the maximum changes; divide the final weighted sum by the denominator.\n- During backpropagation, recompute attention scores using saved compact normalisation statistics rather than retrieving full attention matrices.\n- **Complexity:** attention activation memory falls from $O(T^2)$ to $O(T)$ for fixed head dimensions; dense attention compute remains $O(T^2d_h)$ per head.\n- FlashAttention is mathematically exact up to numerical rounding, can be faster despite recomputation, and does not directly reduce persistent KV-cache size."
+    },
+    {
+      "id": "day6-parallelism",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "long",
+      "question": "What are the differences between data, tensor, pipeline, sequence, context and expert parallelism, and what are their respective benefits and trade-offs?",
+      "answer": "- **DP:** replicate model across GPUs and distribute independent training samples. Increases throughput but duplicates model states and requires gradient synchronisation.\n- **TP:** split weight tensors and within-layer computation. Reduces per-GPU model memory but requires communication of partial results.\n- **PP:** distribute groups of layers across GPUs. Reduces per-GPU model memory but introduces pipeline bubbles, mitigated by microbatching.\n- **SP:** in Megatron-style sequence parallelism, partition otherwise replicated token-independent operations (e.g. normalisation) across TP GPUs, reducing activation storage and redundant computation.\n- **CP:** partition sequences throughout the model, including attention. Supports longer contexts but requires exchanging relevant keys and values between GPUs.\n- **EP:** distribute MoE experts across GPUs; route token representations to the selected experts, introducing communication and possible load imbalance.\n- These techniques can be combined. Terminology for sequence/context parallelism varies across frameworks."
+    },
+    {
+      "id": "day6-fsdp-zero",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "long",
+      "question": "How does FSDP work, what are the three stages of ZeRO, and how does fully sharded data parallelism differ from tensor parallelism?",
+      "answer": "- **FSDP (Fully Sharded Data Parallelism):** shards model parameters, gradients and optimiser states across GPUs.\n- Before computing a layer or group of layers, GPUs temporarily reconstruct its parameters using an **all-gather**, process their own data and typically release the temporary full parameters.\n- During backward, parameters can be gathered again; **reduce-scatter** aggregates and redistributes gradients, allowing each GPU to update its own parameter shard.\n- **ZeRO-1:** shards optimiser states.\n- **ZeRO-2:** additionally shards gradients.\n- **ZeRO-3:** additionally shards parameters; conceptually similar to fully sharded FSDP.\n- Unlike TP, FSDP reconstructs full layer weights and processes different data per GPU; TP computes different portions of the same layer on the same data.\n- FSDP reduces per-GPU model-state memory at the cost of communication and temporary parameter allocations."
+    },
+    {
+      "id": "day6-prefill-decode",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "long",
+      "question": "What are prefill and decoding, why do they typically have different hardware bottlenecks, and how does batching affect throughput, TTFT and inter-token latency?",
+      "answer": "- **Prefill:** processes the input prompt in parallel, populates the KV cache and produces the distribution for the first generated token.\n- Prefill is typically compute-bound because many tokens reuse model weights, increasing arithmetic intensity.\n- **Decoding:** generates subsequent tokens autoregressively, extending the KV cache at each step.\n- Decoding is typically memory-bandwidth-bound at small batches because little computation is performed per weight and KV-cache read.\n- **Batching:** processes multiple sequences together, increasing weight reuse, arithmetic intensity and aggregate throughput.\n- **Throughput:** total generated tokens per second across requests. **TTFT:** time to first token, including queueing and prefill. **ITL:** time between consecutive output tokens.\n- Larger batches can increase throughput but also increase memory requirements and individual request latency; actual effects depend on scheduling and available resources."
+    },
+    {
+      "id": "day6-continuous-batching-pagedattention",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "long",
+      "question": "How do continuous batching and PagedAttention work, and how do they improve inference efficiency? How does PagedAttention differ from FlashAttention and GQA?",
+      "answer": "- **Continuous batching:** dynamically admits and removes requests at generation-step boundaries, avoiding waiting for an entire batch to finish.\n- Reduces idle capacity when requests finish at different times, increasing GPU utilisation and throughput.\n- **PagedAttention:** divides KV-cache storage into fixed-size blocks, allocated dynamically as sequences grow.\n- A block table maps logical sequence blocks to physical memory locations, allowing non-contiguous storage.\n- Reduces fragmentation and wasted preallocated capacity, enabling larger batches and potential sharing of common KV blocks.\n- **GQA** reduces the actual amount of KV data; **FlashAttention** reduces intermediate attention memory and memory traffic; **PagedAttention** reduces waste in KV-cache allocation.\n- All three techniques are complementary and can be used together."
+    },
+    {
+      "id": "day6-vllm",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "long",
+      "question": "What is vLLM, what optimisation techniques does it use, and why is it particularly useful for GRPO training?",
+      "answer": "- **vLLM:** an optimised LLM inference and serving framework that improves throughput, latency and memory utilisation without changing the underlying model architecture.\n- **PagedAttention:** efficiently allocates and manages KV-cache memory.\n- **Continuous batching:** dynamically schedules requests to maintain high utilisation.\n- **Prefix caching:** reuses previously computed KV caches for matching prompt prefixes.\n- **Chunked prefill:** splits long prefills into chunks that can be scheduled alongside decoding.\n- **CUDA graphs and optimised kernels:** reduce kernel-launch overhead and improve computational efficiency. Quantised and distributed inference are also supported.\n- Useful for **GRPO** because multiple autoregressive rollouts per prompt are a major bottleneck; differentiable training forward/backward passes are normally handled by the training framework."
+    },
+    {
+      "id": "day6-speculative-decoding",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "long",
+      "question": "How does speculative decoding work, why can it accelerate inference, how does it preserve the target model’s sampling distribution, and what determines its effectiveness?",
+      "answer": "- **Speculative decoding:** a cheaper draft model autoregressively proposes a few tokens; the target model evaluates them together in one parallel verification pass.\n- Weight reuse increases arithmetic intensity and reduces the number of expensive sequential target-model passes.\n- Accept proposed tokens in order with probability $\\min(1,p(x)/q(x))$, where $p$ is the target distribution and $q$ the draft distribution, conditioned on the accepted prefix.\n- At the first rejection, sample a replacement from the normalised positive difference $\\max(0,p-q)$, discard later proposals and restart drafting from the corrected prefix.\n- If every proposal is accepted, an additional token can be sampled directly from the target distribution. Valid KV-cache entries can be reused.\n- **Exact speculative decoding** preserves the target sampling distribution, unlike quantisation which may alter it.\n- Speedup depends on draft-model cost, acceptance rate, speculation length, target batch size and additional memory overhead."
+    },
+    {
+      "id": "day6-ai-definition",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "What is arithmetic intensity?",
+      "answer": "FLOPs performed per byte transferred from the relevant memory level."
+    },
+    {
+      "id": "day6-matmul-flops",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "How many FLOPs does $[M,K]\\times[K,N]$ matrix multiplication require?",
+      "answer": "Approximately $2MKN$, counting multiplication and addition separately."
+    },
+    {
+      "id": "day6-matmul-ai",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "What is the ideal arithmetic intensity of BF16 matrix multiplication?",
+      "answer": "$MKN/(MK+KN+MN)$, assuming each input is read once and the output written once."
+    },
+    {
+      "id": "day6-roofline",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "How do you determine the theoretical compute/memory-bandwidth crossover?",
+      "answer": "Peak computational throughput (FLOP/s) divided by memory bandwidth (bytes/s), giving a threshold in FLOPs/byte."
+    },
+    {
+      "id": "day6-prefill-ffn",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "Why are FFN and QKV projections during prefill usually compute-bound?",
+      "answer": "Large matrix multiplications reuse weights across many tokens, increasing arithmetic intensity."
+    },
+    {
+      "id": "day6-norm-ai",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "Why are normalisation and residual additions typically memory-bound?",
+      "answer": "They perform relatively few FLOPs per element read and written, so arithmetic intensity remains low."
+    },
+    {
+      "id": "day6-attention-ai",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "Why does materialised $QK^\\top$ have limited arithmetic intensity for long sequences?",
+      "answer": "Its $T\\times T$ output creates quadratic memory traffic. For BF16 its ideal intensity approaches the head dimension $d_h$."
+    },
+    {
+      "id": "day6-quantisation-bandwidth",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "Why can weight quantisation improve decoding speed?",
+      "answer": "Smaller weights require fewer bytes to be loaded, reducing memory-bandwidth pressure; dequantisation and kernel overheads can affect the benefit."
+    },
+    {
+      "id": "day6-gqa-bandwidth",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Compute and Memory",
+      "length": "short",
+      "question": "Why can GQA accelerate decoding beyond reducing KV-cache capacity?",
+      "answer": "Fewer KV heads mean fewer cached values to read and allow multiple query heads to reuse the same keys and values."
+    },
+    {
+      "id": "day6-precision-bits",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Numerical Precision",
+      "length": "short",
+      "question": "How many sign, exponent and fraction bits do FP32, FP16 and BF16 have?",
+      "answer": "FP32: 1/8/23; FP16: 1/5/10; BF16: 1/8/7. They occupy 4, 2 and 2 bytes respectively."
+    },
+    {
+      "id": "day6-range-precision",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Numerical Precision",
+      "length": "short",
+      "question": "What is the difference between numerical range and precision?",
+      "answer": "Range describes the magnitudes that can be represented; precision describes the spacing or detail of representable values."
+    },
+    {
+      "id": "day6-bf16-fp16",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Numerical Precision",
+      "length": "short",
+      "question": "Why is BF16 generally preferred over FP16 for LLM training?",
+      "answer": "It retains FP32-like dynamic range, reducing overflow and underflow, despite having fewer fraction bits than FP16."
+    },
+    {
+      "id": "day6-master-weights",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Numerical Precision",
+      "length": "short",
+      "question": "Why retain FP32 master weights during mixed-precision training?",
+      "answer": "Small parameter updates can accumulate accurately instead of being rounded away in lower precision."
+    },
+    {
+      "id": "day6-loss-scaling",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Numerical Precision",
+      "length": "short",
+      "question": "How does loss scaling prevent FP16 gradient underflow?",
+      "answer": "Multiply the loss before backward to increase gradient magnitudes, then divide gradients by the same scale before clipping and updating."
+    },
+    {
+      "id": "day6-gradient-memory",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "Does gradient memory increase with batch size or sequence length?",
+      "answer": "No. There is one accumulated gradient per trainable parameter; activations grow with microbatch size and sequence length."
+    },
+    {
+      "id": "day6-adam-states",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "What two running statistics does AdamW store per trainable parameter?",
+      "answer": "An exponential moving average of gradients and of squared gradients (first and second moments), often stored in FP32."
+    },
+    {
+      "id": "day6-training-inference",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "What memory does inference avoid compared with full fine-tuning?",
+      "answer": "Gradients, optimiser states and activations retained for backpropagation; autoregressive inference does require KV-cache memory."
+    },
+    {
+      "id": "day6-lora-memory",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "Why does LoRA reduce training memory, and what does it still need?",
+      "answer": "Only adapter parameters need weight gradients and optimiser states; frozen base weights and substantial activations are still required."
+    },
+    {
+      "id": "day6-effective-batch",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "What is the effective batch size with gradient accumulation and data parallelism?",
+      "answer": "Microbatch size × accumulation steps × data-parallel workers."
+    },
+    {
+      "id": "day6-accumulation-memory",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "Why does gradient accumulation reduce activation memory?",
+      "answer": "Each microbatch completes forward and backward before the next; only accumulated parameter gradients persist across microbatches."
+    },
+    {
+      "id": "day6-token-normalisation",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "How should gradient accumulation account for unequal numbers of valid tokens?",
+      "answer": "For a token-mean objective, sum token losses and divide by the total valid-token count, rather than equally averaging microbatch means."
+    },
+    {
+      "id": "day6-clipping-order",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "When should gradients be clipped during gradient accumulation?",
+      "answer": "After accumulation, averaging and any loss unscaling, immediately before the optimiser step."
+    },
+    {
+      "id": "day6-global-norm",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "What is the L2 norm $\\|g\\|_2$ of the global gradient vector?",
+      "answer": "$\\sqrt{\\sum_i g_i^2}$, where the sum covers all trainable parameter gradient elements."
+    },
+    {
+      "id": "day6-clip-formula",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "What is the global gradient norm clipping formula?",
+      "answer": "$g'=g\\min(1,c/\\|g\\|_2)$ for maximum norm $c$ (leave zero gradients unchanged)."
+    },
+    {
+      "id": "day6-checkpoint-tradeoff",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "What is the trade-off in activation checkpointing?",
+      "answer": "Save fewer forward activations and recompute missing ones during backward, reducing memory at the cost of additional compute."
+    },
+    {
+      "id": "day6-grpo-overhead",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "What are the main additional costs of GRPO compared with SFT?",
+      "answer": "Multiple autoregressive rollouts, reward evaluation, possible reference-policy evaluation and rollout KV caches."
+    },
+    {
+      "id": "day6-grpo-critic",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "Why does GRPO typically require less memory than comparable PPO?",
+      "answer": "Group-relative reward estimates replace the learned critic/value model required in typical PPO setups."
+    },
+    {
+      "id": "day6-rlvr-memory",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Training Efficiency",
+      "length": "short",
+      "question": "How can RLVR reduce RL training resource requirements?",
+      "answer": "Verifiable rewards can replace a learned reward model, avoiding its storage and forward passes."
+    },
+    {
+      "id": "day6-fa-intermediates",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "short",
+      "question": "Which large tensors does FlashAttention avoid materialising?",
+      "answer": "The full $T\\times T$ attention score and probability matrices in HBM."
+    },
+    {
+      "id": "day6-tiling-fusion",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "short",
+      "question": "Why is tiled matrix multiplication alone insufficient to implement FlashAttention?",
+      "answer": "Tiling a matmul still allows full attention intermediates to be written to HBM. FlashAttention fuses scores, online softmax and value accumulation."
+    },
+    {
+      "id": "day6-online-softmax",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "short",
+      "question": "What does online softmax maintain for each query?",
+      "answer": "A running maximum score, a running softmax denominator and a running weighted sum of value vectors."
+    },
+    {
+      "id": "day6-online-softmax-values",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "short",
+      "question": "How can FlashAttention accumulate value contributions before softmax is finalised?",
+      "answer": "The output is a weighted numerator divided by a shared denominator: $O=\\sum_i e^{s_i}v_i/\\sum_i e^{s_i}$. Both can be accumulated separately, with stable rescaling."
+    },
+    {
+      "id": "day6-online-softmax-rescale",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "short",
+      "question": "Why does online softmax rescale previous contributions when the maximum increases?",
+      "answer": "Previously accumulated terms used the old maximum. Multiply them by $e^{m_{old}-m_{new}}$ to express them relative to the new maximum."
+    },
+    {
+      "id": "day6-fa-complexity",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "short",
+      "question": "How does FlashAttention change attention memory and compute complexity?",
+      "answer": "For fixed head dimension, attention activation memory drops from $O(T^2)$ to $O(T)$; dense attention compute remains $O(T^2d_h)$ per head."
+    },
+    {
+      "id": "day6-fa-backward",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "FlashAttention",
+      "length": "short",
+      "question": "Why can FlashAttention recompute scores during backward and still be faster?",
+      "answer": "The extra arithmetic can cost less than writing and reading large attention intermediates in HBM."
+    },
+    {
+      "id": "day6-parallelism-basic",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "What dimensions do data, tensor and pipeline parallelism partition?",
+      "answer": "DP: independent samples; TP: within-layer weight tensors/computation; PP: groups of layers."
+    },
+    {
+      "id": "day6-pipeline-bubble",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "What is a pipeline bubble?",
+      "answer": "Idle time when pipeline stages wait for work or dependencies; microbatch pipelining can reduce it."
+    },
+    {
+      "id": "day6-sp-cp",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "How do sequence and context parallelism differ in Megatron terminology?",
+      "answer": "SP shards otherwise replicated token-independent operations across TP GPUs; CP shards sequences throughout the model, including attention."
+    },
+    {
+      "id": "day6-cp-attention",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "Why does context parallelism require communication during attention?",
+      "answer": "Local queries need keys and values belonging to other sequence partitions; those KV blocks must be exchanged or otherwise made available."
+    },
+    {
+      "id": "day6-expert-parallelism",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "What is expert parallelism in MoE models?",
+      "answer": "Distribute experts across GPUs and route token representations to their selected experts, trading memory/compute distribution for communication."
+    },
+    {
+      "id": "day6-fsdp-collectives",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "What do all-gather and reduce-scatter do in fully sharded FSDP?",
+      "answer": "All-gather reconstructs full layer parameters; reduce-scatter aggregates gradients and redistributes the resulting shards."
+    },
+    {
+      "id": "day6-zero-stages",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "What does each ZeRO stage shard?",
+      "answer": "ZeRO-1: optimiser states; ZeRO-2: additionally gradients; ZeRO-3: additionally parameters."
+    },
+    {
+      "id": "day6-fsdp-tp",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Distributed Training",
+      "length": "short",
+      "question": "What is the fundamental difference between FSDP and tensor parallelism?",
+      "answer": "FSDP temporarily gathers complete layer weights and processes different data; TP computes partial layer results on the same data."
+    },
+    {
+      "id": "day6-prefill-decode-bottleneck",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "Why is prefill typically compute-bound but small-batch decoding memory-bound?",
+      "answer": "Prefill reuses weights across many tokens; decoding performs relatively little arithmetic per weight and KV-cache read."
+    },
+    {
+      "id": "day6-inference-metrics",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What are throughput, TTFT and inter-token latency?",
+      "answer": "Throughput: aggregate generated tokens/s. TTFT: time until first output token. ITL: time between consecutive output tokens."
+    },
+    {
+      "id": "day6-batch-tradeoff",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "Why not increase inference batch size indefinitely?",
+      "answer": "Compute eventually saturates, KV-cache memory grows and larger batches can increase individual request latency."
+    },
+    {
+      "id": "day6-continuous-batching",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What is continuous batching?",
+      "answer": "Dynamically admit new requests and remove completed ones at generation-step boundaries rather than waiting for the entire batch."
+    },
+    {
+      "id": "day6-paged-attention",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What is the purpose of PagedAttention?",
+      "answer": "Allocate KV cache dynamically in fixed-size blocks, using a logical-to-physical mapping to reduce fragmentation and wasted capacity."
+    },
+    {
+      "id": "day6-fa-gqa-pa",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "How do FlashAttention, GQA and PagedAttention differ?",
+      "answer": "FlashAttention avoids large attention intermediates; GQA reduces KV-cache size; PagedAttention reduces allocation waste."
+    },
+    {
+      "id": "day6-prefix-caching",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What is prefix caching?",
+      "answer": "Reuse KV-cache entries for matching prompt prefixes instead of recomputing them."
+    },
+    {
+      "id": "day6-chunked-prefill",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What is chunked prefill?",
+      "answer": "Split long prompt prefills into smaller chunks that can be scheduled alongside decoding to reduce interference and improve scheduling."
+    },
+    {
+      "id": "day6-cuda-graphs",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "Why are CUDA graphs useful for inference?",
+      "answer": "Replay recorded GPU operations to reduce CPU-side kernel-launch overhead, especially during repeated decoding steps."
+    },
+    {
+      "id": "day6-vllm-grpo",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "Which stage of GRPO does vLLM primarily accelerate?",
+      "answer": "Autoregressive rollout generation, not differentiable forward/backward training passes."
+    },
+    {
+      "id": "day6-speculation-verify",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "Why can a target model verify multiple speculative tokens in parallel?",
+      "answer": "All proposed token inputs are already known, so the target can evaluate conditional distributions together using causal attention."
+    },
+    {
+      "id": "day6-speculation-accept",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What is the acceptance probability for a speculative token?",
+      "answer": "$\\min(1,p(x)/q(x))$, where $p$ is the target probability and $q$ the draft probability."
+    },
+    {
+      "id": "day6-speculation-reject",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What happens after the first rejected speculative token?",
+      "answer": "Sample a replacement from the normalised positive difference $\\max(0,p-q)$, discard subsequent proposals and restart drafting from the corrected prefix."
+    },
+    {
+      "id": "day6-speculation-bonus",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What happens if all speculative proposals are accepted?",
+      "answer": "An extra token can be sampled directly from the target model’s final conditional distribution."
+    },
+    {
+      "id": "day6-speculation-exact",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "Does exact speculative decoding change the target model’s output distribution?",
+      "answer": "No. Correct acceptance and residual-distribution sampling preserve the target distribution, unlike approximate quantisation."
+    },
+    {
+      "id": "day6-speculation-speed",
+      "area": "GPU Hardware and LLM Efficiency",
+      "topic": "Inference Efficiency",
+      "length": "short",
+      "question": "What determines the speedup from speculative decoding?",
+      "answer": "Draft cost, acceptance rate, speculation length, target-model batch size and memory overhead; speedup is not guaranteed."
+    }
+  ]
+}

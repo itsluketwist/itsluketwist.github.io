@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "title": "Post-training",
   "cards": [
     {
       "id": "sft-pretrain-instruct-long",

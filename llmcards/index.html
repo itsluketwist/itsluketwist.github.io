@@ -103,6 +103,13 @@ sitemap: false
     .summary h2 { margin: 6px 0 10px; }
     .summary p { max-width: 520px; margin: 0 auto 18px; }
     .summary .actions { justify-content: center; }
+    .revisit { max-width: 560px; margin: 0 auto 18px; text-align: left; }
+    .revisit-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+    .revisit ul { margin: 0; padding-left: 20px; }
+    .revisit li { margin: 6px 0; font-size: 14px; }
+    .revisit li span { display: block; font-size: 12px; color: var(--muted); }
+    .copy { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; font-size: 12px; }
+    .copy svg { width: 14px; height: 14px; }
     .error { color: var(--bad); border-left-color: var(--bad); }
     .bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 12px; }
     .link-button { padding: 4px 0; font-size: 12px; color: var(--blue); background: none; border: 0; }
@@ -177,6 +184,7 @@ sitemap: false
       <div class="card-foot">
         <span id="tipText" class="tip"></span>
         <div class="actions">
+          <button type="button" class="btn" id="backButton">&larr; Back</button>
           <button type="button" class="btn primary" id="revealButton">Reveal answer</button>
           <button type="button" class="btn bad" id="wrongButton" hidden>&#10005; Wrong</button>
           <button type="button" class="btn good" id="rightButton" hidden>&#10003; Right</button>
@@ -189,7 +197,18 @@ sitemap: false
       <div class="overline" id="finishEyebrow"></div>
       <h2 id="finishTitle"></h2>
       <p id="finishDescription"></p>
+      <div class="revisit" id="revisit">
+        <div class="revisit-head">
+          <span class="overline">Cards to revisit</span>
+          <button type="button" class="btn copy" id="copyButton" title="Copy a summary to paste into an agent">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+            <span id="copyLabel">Copy</span>
+          </button>
+        </div>
+        <ul id="revisitList"></ul>
+      </div>
       <div class="actions">
+        <button type="button" class="btn" id="finishBackButton">&larr; Back</button>
         <button type="button" class="btn primary" id="retryWrongButton">Redo wrong cards</button>
         <button type="button" class="btn" id="restartButton">Restart all</button>
       </div>
@@ -199,8 +218,12 @@ sitemap: false
     <div class="panel error" id="loadError" hidden></div>
 
     <div class="bottom">
-      <button class="link-button" type="button" id="resetButton">&#8634; Restart this selection</button>
-      <span class="tip keys">Keyboard: Space = reveal &middot; 1 = wrong &middot; 2 = right</span>
+      <span>
+        <button class="link-button" type="button" id="resetButton">&#8634; Restart this selection</button>
+        &nbsp;
+        <button class="link-button" type="button" id="endButton">&#9632; End session</button>
+      </span>
+      <span class="tip keys">Keyboard: Space = reveal &middot; 1 = wrong &middot; 2 = right &middot; &larr; = back</span>
     </div>
   </div>
 
@@ -228,6 +251,8 @@ sitemap: false
       incorrect: 0,
       retry: false,      // true while redoing the wrong cards
       revealed: false,
+      ended: false,      // true once the round is ended early
+      history: [],       // one entry per rated card in this round, so back can undo it
     };
 
     // merge the cards from every file, checking each one so a typo shows an error instead of a broken card
@@ -240,7 +265,9 @@ sitemap: false
         if (!Array.isArray(decks[file].cards)) throw Error(`${file}.json has no "cards" list`);
         // the day comes from the file name, e.g. day_3_flashcards -> "Day 3" (other names are used as they are)
         const dayNumber = file.match(/^day_(\d+)/);
-        const day = dayNumber ? `Day ${dayNumber[1]}` : file;
+        const name = dayNumber ? `Day ${dayNumber[1]}` : file;
+        // an optional short "title" in the file is added after the day, e.g. "Day 3 · Training"
+        const day = decks[file].title ? `${name} · ${decks[file].title}` : name;
         for (const c of decks[file].cards) {
           const valid = c.id && c.area && c.topic && ['short', 'long'].includes(c.length)
             && typeof c.question === 'string' && typeof c.answer === 'string';
@@ -397,6 +424,8 @@ sitemap: false
       state.incorrect = 0;
       state.retry = retry;
       state.revealed = false;
+      state.ended = false;
+      state.history = [];
       render();
     }
 
@@ -418,6 +447,8 @@ sitemap: false
     function rate(correct) {
       if (state.index >= state.queue.length || !state.revealed) return;
       const card = state.queue[state.index];
+      // remember whether the card was already marked wrong, so back can restore it exactly
+      state.history.push({ correct, wasWrong: state.wrong.has(card.id) });
       if (correct) {
         state.correct++;
         state.wrong.delete(card.id);
@@ -430,30 +461,88 @@ sitemap: false
       render();
     }
 
+    // undo the last rating and show that card again, with its answer revealed
+    function back() {
+      if (state.index === 0) return;
+      state.index--;
+      const card = state.queue[state.index];
+      const last = state.history.pop();
+      if (last.correct) state.correct--; else state.incorrect--;
+      if (last.wasWrong) state.wrong.add(card.id); else state.wrong.delete(card.id);
+      state.revealed = true;
+      state.ended = false;
+      render();
+    }
+
+    // stop the round early and go to the summary of cards to revisit
+    function endSession() {
+      if (state.index >= state.queue.length) return;
+      state.ended = true;
+      render();
+    }
+
+    const wrongCards = () => selectedCards().filter(c => state.wrong.has(c.id));
+
+    // plain-text summary of the wrong cards, grouped by area and topic, to paste into an agent
+    function revisitSummary() {
+      const groups = new Map();
+      for (const c of wrongCards()) {
+        const key = `${c.area} · ${c.topic}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(`- ${c.question}`);
+      }
+      const sections = [...groups].map(([key, questions]) => `${key}\n${questions.join('\n')}`);
+      return 'I am revising for LLM research interviews with flashcards, and I am unsure about the questions below. '
+        + 'Please explain each topic clearly and concisely, then quiz me on them.\n\n'
+        + sections.join('\n\n');
+    }
+
+    async function copySummary() {
+      try {
+        await navigator.clipboard.writeText(revisitSummary());
+        $('copyLabel').textContent = 'Copied';
+      } catch {
+        $('copyLabel').textContent = 'Copy failed';
+      }
+      setTimeout(() => { $('copyLabel').textContent = 'Copy'; }, 2000);
+    }
+
     // draw the page from the current state
     function render() {
       const total = state.queue.length;
       const done = Math.min(state.index, total);
-      const complete = done >= total;
+      const complete = done >= total || state.ended;
       $('studyCard').hidden = total === 0 || complete;
       $('finished').hidden = total === 0 || !complete;
       $('empty').hidden = total !== 0;
       $('progressLabel').innerHTML = total
-        ? `<strong>${state.retry ? 'Retry round' : 'Round'} &middot; ${complete ? 'Complete' : `Card ${done + 1} of ${total}`}</strong>`
+        ? `<strong>${state.retry ? 'Retry round' : 'Round'} &middot; ${state.ended ? 'Ended' : complete ? 'Complete' : `Card ${done + 1} of ${total}`}</strong>`
         : 'No cards selected';
       $('scoreLabel').textContent = `${state.correct} right · ${state.incorrect} wrong · ${state.wrong.size} to revisit`;
       $('progressFill').style.width = total ? `${(100 * done) / total}%` : '0%';
+      $('endButton').hidden = !total || complete;
       if (!total) return;
 
       if (complete) {
         const remain = state.wrong.size;
-        $('finishEyebrow').textContent = state.retry ? 'Retry round complete' : 'Round complete';
+        $('finishEyebrow').textContent = state.ended ? `Ended after ${done} of ${total} cards`
+          : state.retry ? 'Retry round complete' : 'Round complete';
         $('finishTitle').textContent = remain ? 'Ready for another pass?' : 'All cards correct!';
         $('finishDescription').textContent = remain
           ? `${state.correct} right and ${state.incorrect} wrong in this round. ${remain} card${remain === 1 ? '' : 's'} still to revisit.`
           : `You completed this round with ${state.correct} correct answer${state.correct === 1 ? '' : 's'}. No wrong cards remaining.`;
         $('retryWrongButton').hidden = remain === 0;
         $('retryWrongButton').textContent = `Redo wrong cards (${remain})`;
+        $('finishBackButton').hidden = done === 0;
+        // list the wrong cards, built as text nodes so card text cannot inject html
+        $('revisit').hidden = remain === 0;
+        $('revisitList').replaceChildren(...wrongCards().map(c => {
+          const item = document.createElement('li');
+          const where = document.createElement('span');
+          where.textContent = `${c.area} · ${c.topic}`;
+          item.append(c.question, where);
+          return item;
+        }));
         return;
       }
 
@@ -465,6 +554,7 @@ sitemap: false
       $('answerText').hidden = !state.revealed;
       $('tipText').textContent = state.revealed ? 'Mark whether you answered correctly.' : 'Think through your answer, then reveal it.';
       $('revealButton').hidden = state.revealed;
+      $('backButton').hidden = state.index === 0;
       $('rightButton').hidden = !state.revealed;
       $('wrongButton').hidden = !state.revealed;
     }
@@ -482,6 +572,10 @@ sitemap: false
     $('retryWrongButton').addEventListener('click', startWrong);
     $('restartButton').addEventListener('click', startAll);
     $('resetButton').addEventListener('click', startAll);
+    $('backButton').addEventListener('click', back);
+    $('finishBackButton').addEventListener('click', back);
+    $('endButton').addEventListener('click', endSession);
+    $('copyButton').addEventListener('click', copySummary);
 
     // clicking outside a dropdown closes it
     document.addEventListener('click', e => { if (!e.target.closest('.multiselect')) closeMenus(); });
@@ -497,6 +591,7 @@ sitemap: false
       if (e.code === 'Space') { e.preventDefault(); reveal(); }
       if (e.key === '1') rate(false);
       if (e.key === '2') rate(true);
+      if (e.key === 'ArrowLeft') back();
     });
 
     // start, with the options box collapsed on phones so the card is in view

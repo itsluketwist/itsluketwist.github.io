@@ -1,0 +1,230 @@
+{
+  "schema_version": 1,
+  "title": "LeetCode",
+  "cards": [
+    {
+      "id": "leetcode-prefix-hash-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Arrays & Hashing",
+      "length": "long",
+      "question": "Prefix sums + hash set: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Find whether a **contiguous subarray** sums to target `k`, including when negative numbers invalidate sliding-window logic.\n- **Algorithm:** Track running sum `S` and a set of earlier prefix sums; if `S - k` is present, a subarray ending here sums to `k`. Otherwise add `S` to the set.\n- **Why:** Any subarray sum is the difference of two prefix sums: `prefix[j] - prefix[i] = k`.\n- **Complexity:** **O(n)** expected time and **O(n)** space with a hash set.\n- **Gotchas:** Initialize `seen = {0}` to detect subarrays starting at index zero. For **counting** matching subarrays, use a frequency dictionary instead of a set."
+    },
+    {
+      "id": "leetcode-prefix-hash-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Arrays & Hashing",
+      "length": "short",
+      "question": "Why initialize the prefix-sum set with `{0}`?",
+      "answer": "It represents the empty prefix, allowing subarrays starting at index 0 to be detected."
+    },
+    {
+      "id": "leetcode-multisource-bfs-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Graphs",
+      "length": "long",
+      "question": "Multi-source BFS: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Shortest paths in an **unweighted** graph/grid, or simultaneous spreading from several sources (e.g. rotting oranges).\n- **Algorithm:** Put **all initial sources** in a FIFO queue. Process neighbours level by level; each level represents one step/minute.\n- **State:** Track visited/converted cells and, when needed, the count of nodes still unreachable.\n- **Complexity:** **O(V + E)** time and **O(V)** space for a graph; **O(mn)** time/space for an `m × n` grid.\n- **Gotchas:** Mark nodes visited **when enqueued** to prevent duplicate work. If the frontier empties with fresh/unreachable nodes left, report failure."
+    },
+    {
+      "id": "leetcode-multisource-bfs-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Graphs",
+      "length": "short",
+      "question": "Why mark a BFS node visited when enqueuing rather than when dequeuing?",
+      "answer": "To stop other frontier nodes enqueuing the same node again; each node then enters the queue at most once."
+    },
+    {
+      "id": "leetcode-monotonic-stack-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Stacks & Heaps",
+      "length": "long",
+      "question": "Monotonic stack: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Need the **next or previous greater/smaller** value or its distance (e.g. Daily Temperatures).\n- **Algorithm:** Scan once, storing **unresolved indices** in a stack whose corresponding values remain monotonic. When a new value resolves the top, pop and record its answer.\n- **Invariant:** For next strictly warmer temperature, the stack is **non-increasing** by temperature; pop only when `current > top`.\n- **Complexity:** **O(n)** time and **O(n)** space: each index is pushed once and popped at most once.\n- **Gotchas:** Store indices if distances are required. Pay attention to **strict vs non-strict** comparisons and equal values."
+    },
+    {
+      "id": "leetcode-monotonic-stack-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Stacks & Heaps",
+      "length": "short",
+      "question": "Why is a monotonic stack O(n) even with a `while` loop inside a `for` loop?",
+      "answer": "Each element is pushed once and popped at most once, so total stack operations are O(n)."
+    },
+    {
+      "id": "leetcode-binary-answer-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Binary Search",
+      "length": "long",
+      "question": "Binary search on answer (partition-point search): when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Find a **minimum feasible** or **maximum feasible** value, and feasibility changes monotonically as the value changes (e.g. minimum speed/capacity).\n- **Algorithm:** Search candidate answers `[low, high]`; test the midpoint with a feasibility predicate and discard the impossible half.\n- **Minimum feasible:** When `mid` works set `high = mid`; otherwise set `low = mid + 1`. Stop when `low == high`.\n- **Complexity:** **O(C log M)** time, where `C` is feasibility-check cost and `M` the search range size; **O(1)** extra space if the check is constant-space.\n- **Gotchas:** Prove **monotonicity** first. A working midpoint remains a candidate; an infeasible one can be excluded."
+    },
+    {
+      "id": "leetcode-binary-answer-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Binary Search",
+      "length": "short",
+      "question": "For minimum feasible binary search, how do you update bounds after testing `mid`?",
+      "answer": "If feasible: `high = mid`. If infeasible: `low = mid + 1`. Stop at `low == high`."
+    },
+    {
+      "id": "leetcode-heap-sweep-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Stacks & Heaps",
+      "length": "long",
+      "question": "Min-heap + sweep line: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Scheduling/overlap questions where you repeatedly need the **earliest finishing** active item (e.g. meeting rooms).\n- **Algorithm:** Sort meetings by **start time**; keep active meeting **end times** in a min-heap. Pop ends `<= start`, push the new end, and track maximum active count.\n- **Alternative:** Sweep line: sort start `+1` and end `-1` events; process ends before starts at equal times and track maximum concurrent meetings.\n- **Complexity:** **O(n log n)** time for sorting and heap operations; **O(n)** space in the worst case.\n- **Gotchas:** `heapq` maintains a heap, **not a sorted list**. Store end times, not start times; endpoints that touch can reuse the room."
+    },
+    {
+      "id": "leetcode-heap-sweep-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Stacks & Heaps",
+      "length": "short",
+      "question": "In Meeting Rooms II, what belongs in the min-heap and when can it be popped?",
+      "answer": "Store active meeting end times; pop any end time `<=` the next meeting's start time."
+    },
+    {
+      "id": "leetcode-toposort-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Graphs",
+      "length": "long",
+      "question": "Topological sorting (Kahn's algorithm): when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Prerequisites, task ordering, build dependencies, or detecting **cycles in a directed graph**.\n- **Algorithm:** Build adjacency lists and in-degrees; enqueue all nodes with in-degree zero. Process a node, decrement dependents' in-degrees, and enqueue new zeros.\n- **Cycle test:** If fewer than `V` nodes are processed when the queue empties, a directed cycle prevents a complete ordering.\n- **Complexity:** **O(V + E)** time and **O(V + E)** total graph-storage space (plus O(V) queue/degree state).\n- **Gotchas:** Use directed edges **prerequisite → dependent**. A DFS alternative detects cycles using an active recursion-path set, not just a global visited set."
+    },
+    {
+      "id": "leetcode-toposort-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Graphs",
+      "length": "short",
+      "question": "How does Kahn's topological-sort algorithm detect a directed cycle?",
+      "answer": "If the zero-in-degree queue empties before all V nodes are processed, the remaining nodes are cyclically dependent."
+    },
+    {
+      "id": "leetcode-house-robber-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Dynamic Programming",
+      "length": "long",
+      "question": "1D DP: House Robber: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Sequential **take-or-skip** decisions where choosing an item excludes adjacent items.\n- **State:** `dp[i]` is the maximum reward obtainable from the first `i+1` houses.\n- **Recurrence:** `dp[i] = max(dp[i-1], houses[i] + dp[i-2])`: skip this house, or take it and skip its predecessor.\n- **Complexity:** **O(n)** time; **O(n)** space for a table, reducible to **O(1)** using two previous values.\n- **Gotchas:** Handle empty input and the first one/two houses. Define base states clearly before applying the recurrence."
+    },
+    {
+      "id": "leetcode-house-robber-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Dynamic Programming",
+      "length": "short",
+      "question": "What is the House Robber DP recurrence, and what are its two choices?",
+      "answer": "`dp[i] = max(dp[i-1], houses[i] + dp[i-2])`: skip house i or rob it."
+    },
+    {
+      "id": "leetcode-coin-change-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Dynamic Programming",
+      "length": "long",
+      "question": "Unbounded DP: Coin Change: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Find the **minimum number/cost** of reusable actions or denominations needed to reach a target amount.\n- **State:** `dp[x]` is the fewest coins required to make amount `x`; initialize `dp[0]=0` and other states to infinity.\n- **Recurrence:** For every valid coin `c <= x`, consider `dp[x-c] + 1`; take the minimum over all choices.\n- **Complexity:** **O(amount × number_of_coins)** time and **O(amount)** space.\n- **Gotchas:** Some amounts are unreachable: retain infinity and return `-1` for the target. Greedy largest-coin selection can be suboptimal."
+    },
+    {
+      "id": "leetcode-coin-change-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Dynamic Programming",
+      "length": "short",
+      "question": "How do you initialize Coin Change DP, especially unreachable amounts?",
+      "answer": "Set `dp[0] = 0`, all other states to infinity; if the final state stays infinite, return `-1`."
+    },
+    {
+      "id": "leetcode-sliding-window-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Arrays & Hashing",
+      "length": "long",
+      "question": "Sliding window / two pointers: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Find a longest/shortest **contiguous** substring or subarray satisfying a maintainable window constraint.\n- **Algorithm:** Move the right pointer forward; update window counts/set. When invalid, advance the left pointer until valid; track the best length or result.\n- **Invariant:** For unique characters, maintain no duplicates inside the window; for sums, monotonic window behaviour usually needs **non-negative** values.\n- **Complexity:** **O(n)** expected time with constant-time updates, because each pointer advances at most `n` steps; O(alphabet size) or O(n) state.\n- **Gotchas:** Use a **while** loop to shrink as many times as needed; negative numbers can invalidate sum-based sliding-window rules."
+    },
+    {
+      "id": "leetcode-sliding-window-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Arrays & Hashing",
+      "length": "short",
+      "question": "Why can a sliding window remain O(n) despite shrinking in a nested loop?",
+      "answer": "Both left and right pointers only move forward, each at most n positions."
+    },
+    {
+      "id": "leetcode-merge-intervals-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Sorting & Greedy",
+      "length": "long",
+      "question": "Sorting + interval merging: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Combine overlapping ranges, meeting times, or coverage segments into disjoint intervals.\n- **Algorithm:** Sort intervals by **start**; scan left to right. Merge into the last output interval if `start <= last_end`; otherwise append a new interval.\n- **Update:** When merging, set `last_end = max(last_end, current_end)`; a new interval may be entirely contained.\n- **Complexity:** **O(n log n)** time for sorting plus O(n) scan; **O(n)** output space.\n- **Gotchas:** Clarify whether touching endpoints count as overlap. Without sorting, repeatedly checking prior intervals can cost O(n²)."
+    },
+    {
+      "id": "leetcode-merge-intervals-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Sorting & Greedy",
+      "length": "short",
+      "question": "When merging overlapping intervals, why use `max(last_end, current_end)`?",
+      "answer": "An interval may be contained in the previous one; assigning its end directly could shrink the merged interval."
+    },
+    {
+      "id": "leetcode-greedy-jump-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Sorting & Greedy",
+      "length": "long",
+      "question": "Greedy reachability (Jump Game): when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Determine whether forward jumps or step lengths can reach a destination, without needing the actual path.\n- **Algorithm:** Scan indices, storing `furthest` reachable position. If `i > furthest`, fail; otherwise update `furthest = max(furthest, i + nums[i])`.\n- **Why:** The largest reachable boundary summarizes all earlier jump choices; smaller reach values cannot improve reachability.\n- **Complexity:** **O(n)** time and **O(1)** extra space.\n- **Gotchas:** Check an index is reachable **before** using its jump. The last element's value is irrelevant once its index is reached."
+    },
+    {
+      "id": "leetcode-greedy-jump-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Sorting & Greedy",
+      "length": "short",
+      "question": "In Jump Game, what does `i > furthest` mean?",
+      "answer": "The current index is unreachable, so no later index can be reached from this scan; return False."
+    },
+    {
+      "id": "leetcode-subsets-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Backtracking",
+      "length": "long",
+      "question": "Backtracking: Subsets: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Enumerate all subsets/combinations when order does not matter; exponential output is expected.\n- **Algorithm:** Store each current path as a subset. Loop over later indices, append a choice, recurse with `i+1`, then pop to undo it.\n- **Deduplication:** Increasing indices ensure each set of elements is generated in exactly one order.\n- **Complexity:** **O(n·2^n)** time to materialize/copy all subsets and **O(n·2^n)** output space; O(n) recursion depth.\n- **Gotchas:** Append `path.copy()` to the answers, not the mutable path object itself. Distinct elements are assumed in the basic problem."
+    },
+    {
+      "id": "leetcode-subsets-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Backtracking",
+      "length": "short",
+      "question": "Why should subset backtracking recurse from index `i+1`?",
+      "answer": "It prevents reusing or reordering earlier elements, so each subset appears only once."
+    },
+    {
+      "id": "leetcode-combination-sum-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Backtracking",
+      "length": "long",
+      "question": "Backtracking + pruning: Combination Sum: when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** Enumerate combinations meeting a constraint/target; choices may be reusable, and impossible branches can be discarded early.\n- **Algorithm:** Recurse with `(start_index, remaining, path)`; try allowed candidates, append, recurse, then pop.\n- **Reuse without duplicates:** If reusing candidates is permitted, recurse from **`i`**, not `i+1`; never return to earlier indices.\n- **Pruning:** For **positive** candidates sorted ascending, stop a branch when `candidate > remaining`. Save a copy when `remaining == 0`.\n- **Complexity:** **Exponential worst-case** search; recursion depth ≤ `target/min(candidates)` for positive candidates, plus output storage."
+    },
+    {
+      "id": "leetcode-combination-sum-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Backtracking",
+      "length": "short",
+      "question": "In Combination Sum, why recurse from `i` rather than `i+1`?",
+      "answer": "Reusing index i allows repeated copies of that candidate while still avoiding permutation duplicates."
+    },
+    {
+      "id": "leetcode-regex-memo-long",
+      "area": "Algorithms & Data Structures",
+      "topic": "Dynamic Programming",
+      "length": "long",
+      "question": "Recursive DP + memoization (Regex Matching): when should you use it, how does it work, what are its time/space costs, and what are the main gotchas?",
+      "answer": "- **Recognize:** A recursive choice problem repeatedly revisits identical states; e.g. matching text and pattern with `.` and `*`.\n- **State:** Cache `match(i,j)`: whether suffix `s[i:]` matches suffix `p[j:]`. If pattern is exhausted, succeed only when text is also exhausted.\n- **Ordinary match:** Check `i < len(s)` and that characters agree (or pattern char is `.`); then recurse to `(i+1,j+1)`.\n- **Star branches:** If `p[j+1]=='*'`, either **skip** `x*` via `(i,j+2)` or, if first char matches, **consume one** via `(i+1,j)` to allow more.\n- **Complexity / pitfalls:** With memoization, **O(len(s)·len(p))** time and cache space, plus recursion stack. Handle empty text and zero-occurrence `*` correctly."
+    },
+    {
+      "id": "leetcode-regex-memo-short",
+      "area": "Algorithms & Data Structures",
+      "topic": "Dynamic Programming",
+      "length": "short",
+      "question": "For regex pattern `x*`, what are the two memoized recursive transitions?",
+      "answer": "Skip `x*`: `(i,j+2)`; or, if the character matches, consume one: `(i+1,j)`."
+    }
+  ]
+}
