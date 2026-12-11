@@ -31,6 +31,7 @@ main:
     pdf: https://openreview.net/pdf?id=HCz4ROIhUL
     data: https://huggingface.co/datasets/itsluketwist/NotAllCodeIsEqual
     bibtex: ./assets/bibtex/tmlr-code-complexity-reasoning.txt
+    complete: true
 
   - title: "Library Hallucinations in LLM-Generated Code: A Risk Analysis Grounded in Developer Queries"
     authors: <b>Lukas&nbsp;Twist</b>, Mark&nbsp;Harman, Helen&nbsp;Yannakoudakis &&nbsp;Jie&nbsp;M.&nbsp;Zhang
@@ -44,6 +45,7 @@ main:
     library: https://pypi.org/project/libhallubench/
     bibtex: ./assets/bibtex/emnlp-realistic-library-hallucinations.txt
     poster: ./assets/posters/emnlp-realistic-library-hallucinations.pdf
+    complete: true
 
   - title: "A Study of LLMs' Preferences for Libraries and Programming Languages"
     authors: <b>Lukas&nbsp;Twist</b>, Mark&nbsp;Harman, Don&nbsp;Syme, Joost Noppen, Helen&nbsp;Yannakoudakis, Detlef&nbsp;Nauck &&nbsp;Jie&nbsp;M.&nbsp;Zhang
@@ -55,6 +57,7 @@ main:
     code: https://github.com/itsluketwist/llm-code-bias
     bibtex: ./assets/bibtex/acl-llm-code-bias.txt
     poster: ./assets/posters/acl-llm-code-bias.pdf
+    complete: true
 
 short:
 
@@ -68,6 +71,7 @@ short:
     code: https://github.com/itsluketwist/agent-library-usage
     bibtex: ./assets/bibtex/msr-agent-library-usage.txt
     poster: ./assets/posters/msr-agent-library-usage.pdf
+    complete: true
 
 preprint:
 
@@ -78,6 +82,7 @@ preprint:
     pdf: https://arxiv.org/pdf/2611.06095
     code: https://github.com/itsluketwist/think-overflow
     bibtex: ./assets/bibtex/arxiv-reasoning-overflow.txt
+    complete: true
 
   - title: "Software Engineering for AI-Driven Science"
     authors: <b>Lukas&nbsp;Twist</b>, Xinjian&nbsp;Wu, Jingzhi&nbsp;Gong, Shuyin&nbsp;Ouyang, Ying&nbsp;Xiao, Benedetta&nbsp;Donato, Yaoqi&nbsp;Guo, Zhenpeng&nbsp;Chen, Leonardo&nbsp;Mariani, Helen&nbsp;Yannakoudakis &&nbsp;Jie&nbsp;M.&nbsp;Zhang
@@ -86,6 +91,7 @@ preprint:
     pdf: https://arxiv.org/pdf/2610.34573
     code: https://github.com/SOfTwareAiLab/awesome-se4ai4sci
     bibtex: ./assets/bibtex/arxiv-se4ai4sci.txt
+    complete: true
 
 side:
 
@@ -102,6 +108,7 @@ side:
     pdf: https://arxiv.org/pdf/2610.34239
     bibtex: ./assets/bibtex/arxiv-honesty-testing.txt
     not_first_author: true
+    complete: true
 
   - title: "Multi-Objective Optimization of Agent Skills for Software Engineering"
     where: ASE '26
@@ -111,6 +118,7 @@ side:
     pdf: https://dl.acm.org/doi/pdf/10.1145/3832783.3834550
     bibtex: ./assets/bibtex/ase-skill-optimisation.txt
     not_first_author: true
+    complete: true
 
   - title: "Summary-Mediated Repair: Can LLMs use code summarisation for program repair?"
     where: arXiv '25
@@ -118,6 +126,7 @@ side:
     pdf: https://arxiv.org/pdf/2511.18782
     code: https://github.com/itsluketwist/summary-mediated-repair
     bibtex: ./assets/bibtex/arxiv-summary-mediated-repair.txt
+    complete: true
 
   - title: "Green and Effective Feature Selection toward Hotfix Bug Taxonomy"
     where: SSBSE '25
@@ -125,3 +134,5 @@ side:
     url: https://dl.acm.org/doi/10.1007/978-3-032-24839-8_12
     bibtex: ./assets/bibtex/ssbse-hotfix-bug-taxonomy.txt
     not_first_author: true
+
+    complete: true

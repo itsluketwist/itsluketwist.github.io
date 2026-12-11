@@ -122,7 +122,8 @@ them locally with `bundle exec jekyll serve --drafts`.
 ### New flashcards
 
 Add a JSON file to `_data/llmcards/` (e.g. `day_1_flashcards.json`), shaped like
-`{"cards": [...]}`. Each card has `id` (unique across all files), `area`, `topic`,
+`{"title": "...", "cards": [...]}`, where `title` is an optional one- or two-word heading
+shown after the day (e.g. "Day 6 · GPUs"). Each card has `id` (unique across all files), `area`, `topic`,
 `length` (`short` for quick recall, `long` for interview questions), `question` and
 `answer`. Answers support `- ` and `1. ` lists, `**bold**`, `*italic*`, `` `code` `` and
 `$...$` maths (drawn by KaTeX, so write a literal dollar sign inside `` `code` ``).
@@ -185,6 +186,30 @@ updating its code repository is part of the task when a local clone exists:
   unranked venues. The ranking year ("ICORE 2026") is hard-coded in
   `_includes/pub-row.html`, `_includes/publications.md` and `_layouts/homepage.html` —
   update it there when new rankings are released.
+- `complete: true` (last field of the entry, not rendered): the entry has everything
+  expected for its current stage (see "Publication check-up" below). Leave it off a new
+  entry, and remove it whenever the paper changes stage (preprint → accepted →
+  proceedings published), so the check-up picks the paper up again. Only set it once
+  every item for that stage is in place or confirmed not to exist (e.g. no poster).
+
+### Publication check-up
+
+Every few weeks the user asks for a check-up. List the entries without `complete: true`
+(`ruby -ryaml -e 'YAML.load_file("_data/publications.yml").each{|k,v| v.each{|e| puts "#{k}: #{e["title"]}" unless e["complete"]}}'`),
+then for each one work out what is still missing for its stage, look it up (web search,
+the paper's pages), fill in what can be verified, and report what is left for the user.
+What each stage expects:
+
+- **Preprint** (`preprint`, or `side` on arXiv): `arxiv`, `pdf`, `bibtex` with the arXiv
+  DOI, `code`/`data`/`library` when they are public, a news item (first-author only),
+  and the project repository updated.
+- **Accepted** (in `main`/`short`, proceedings not out yet): never complete; check
+  whether the proceedings are out, and add `core_rank`, the acceptance graphic and the
+  poster as they arrive.
+- **Published**: `url` and `pdf` pointing at the proceedings/journal, BibTeX with
+  `publisher`, `doi`, `pages` and `isbn` (whichever the venue issues; e.g. TMLR has no
+  DOI), `poster` if one was presented, news items, and the project repository and
+  Hugging Face README matching the site BibTeX.
 
 ### BibTeX files
 
