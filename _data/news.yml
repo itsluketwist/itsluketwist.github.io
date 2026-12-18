@@ -3,6 +3,10 @@
 main:
 
   - date: December 2026
+    text: "Presented at <b>NeurIPS 2026</b>: <i>Reasoning-Trace Collapse: Evaluating the Loss of Explicit Reasoning During Fine-Tuning</i>."
+    poster: ./assets/posters/neurips-reasoning-collapse.pdf
+
+  - date: December 2026
     text: "Paper accepted to <b>TMLR</b>: <i>Not All Code Is Equal: A Data-Centric Study of Code Complexity and LLM Reasoning</i>."
     url: https://openreview.net/forum?id=HCz4ROIhUL
 
