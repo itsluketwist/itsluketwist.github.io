@@ -3,6 +3,10 @@
 main:
 
   - date: December 2026
+    text: "Paper accepted to <b>ICSE 2027</b>: <i>Software Engineering for AI-Driven Science</i>."
+    graphic: ./assets/graphics/icse-se4ai4sci.png
+
+  - date: December 2026
     text: "Presented at <b>NeurIPS 2026</b>: <i>Reasoning-Trace Collapse: Evaluating the Loss of Explicit Reasoning During Fine-Tuning</i>."
     poster: ./assets/posters/neurips-reasoning-collapse.pdf
 

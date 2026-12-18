@@ -1,0 +1,11 @@
+@inproceedings{twistSE4AI4Sci2027,
+  title = {{Software Engineering for AI-Driven Science}},
+  author = {Twist, Lukas and Wu, Xinjian and Gong, Jingzhi and Ouyang, Shuyin and Xiao, Ying and Donato, Benedetta and Guo, Yaoqi and Chen, Zhenpeng and Mariani, Leonardo and Yannakoudakis, Helen and Zhang, Jie M.},
+  booktitle = {Proceedings of the IEEE/ACM 49th International Conference on Software Engineering},
+  series = {ICSE-NIER '27},
+  location = {Dublin, Ireland},
+  year = {2027},
+  month = {April},
+  url = {https://arxiv.org/abs/2610.34573},
+  note = {New Ideas and Emerging Results Track},
+}

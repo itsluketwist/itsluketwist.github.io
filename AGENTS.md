@@ -50,11 +50,16 @@ and `assets/`, not in the HTML/Liquid templates.
 
 ### Paper accepted at a venue
 
-1. Move the entry from `preprint` to the top of the `main` section.
+1. Move the entry from `preprint` to the top of the `main` section (or `short` for a
+   short paper).
 2. Change its venue line to the full proceedings name with the short name in parentheses,
    e.g. `main: Proceedings of the 2026 Conference on Empirical Methods in Natural Language
    Processing (EMNLP '26)`. The `(VENUE 'YY)` parenthetical is required — the sidebar
-   badge line extracts the short venue name from it.
+   badge line extracts the short venue name from it. For a named track, keep the main
+   venue's short name and put the track before it, e.g. `..., New Ideas and Emerging
+   Results Track (ICSE '27)` (the BibTeX names the track in a `note`).
+   Then add `date: "YYYY-MM"`, the month the conference takes place (for a journal, the
+   acceptance month), which orders the sidebar badge line.
 3. Replace `assets/bibtex/arxiv-<slug>.txt` with `<venue>-<slug>.txt` (delete the old
    file), converting the entry from `@article` to `@inproceedings`.
 4. Update the `bibtex:` path in `_data/publications.yml`.
@@ -227,7 +232,11 @@ Follow the style of `assets/bibtex/acl-llm-code-bias.txt`:
   once the proceedings exist. If the publisher isn't certain yet, leave `publisher` out
   until the proceedings are published rather than guessing.
   Leave out `series` (e.g. `series = {MSR '26}`, added by ACM DL exports): it repeats
-  the `booktitle` and `year`, and most styles ignore it.
+  the `booktitle` and `year`, and most styles ignore it. The exception is a series that
+  names a track, e.g. `series = {ICSE-NIER '27}`, kept after `booktitle`.
+- Papers in a named track (e.g. NIER, Mining Challenge) use the main conference
+  `booktitle` and name the track in a final `note`, e.g.
+  `note = {New Ideas and Emerging Results Track}`.
 - Journal papers (e.g. TMLR) are `@article` following the journal's own suggested
   citation: for TMLR that is `journal`, `issn = {2835-8856}`, `year` and the OpenReview
   forum `url` (no `month`), plus `note` for any certification (e.g. Featured Certification).
@@ -237,10 +246,11 @@ Follow the style of `assets/bibtex/acl-llm-code-bias.txt`:
 
 The "First-author publications:" line sits in the left-hand sidebar, underneath the
 photo, name and social links (`_layouts/homepage.html`, styled by `.pub-venues` in
-`_sass/`). It is generated automatically from every `main` publication followed by
-every `short` publication, inside a faint box labelled "PhD papers", shown at most two venues per line (dot-separated
+`_sass/`). It is generated automatically from every `main` and `short` publication,
+newest first by their `date:` (papers in the same month keep their file order), inside a
+faint box labelled "PhD papers", shown at most two venues per line (dot-separated
 within a line). Lines are filled from the bottom, so the top line holds any odd venue
-out and a new `main` paper only changes the top line. Each venue link shows its `core_rank` as a hover tooltip — do not
+out and a newly accepted paper only changes the top line. Each venue link shows its `core_rank` as a hover tooltip — do not
 hard-code venues or ranks there.
 
 ## Checking changes

@@ -125,6 +125,8 @@ function formatReference(bibtex, fallbackUrl) {
   const parts = [authorList + " (" + dateText + ").", title];
   if (fields.booktitle) {
     let venue = "In " + fields.booktitle;
+    // a series names the track, e.g. "(ICSE-NIER '27)", as in acm's reference format.
+    if (fields.series) venue += " (" + fields.series + ")";
     if (fields.pages) venue += " (pp. " + fields.pages.replace(/--/g, "–") + ")";
     parts.push(venue + ".");
     if (fields.publisher) parts.push(fields.publisher + ".");

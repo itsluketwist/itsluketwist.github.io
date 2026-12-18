@@ -86,7 +86,10 @@
         <div class="pub-venues">
           <b>First-author publications:</b>
           <div class="phd-box">
-          {%- assign venue_links = site.data.publications.main | concat: site.data.publications.short -%}
+          {%- comment -%} newest first by date (the conference month); grouping keeps same-month papers in file order {%- endcomment -%}
+          {%- assign venue_months = site.data.publications.main | concat: site.data.publications.short | group_by: "date" | sort: "name" | reverse -%}
+          {%- assign venue_links = "" | split: "" -%}
+          {%- for month in venue_months -%}{%- assign venue_links = venue_links | concat: month.items -%}{%- endfor -%}
           {%- for link in venue_links -%}
           {%- comment -%} the short venue name is the (VENUE 'YY) part at the end of the venue line {%- endcomment -%}
           {%- assign venue_short = link.main | split: "(" | last | remove: ")" -%}
