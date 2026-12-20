@@ -16,7 +16,7 @@ and `assets/`, not in the HTML/Liquid templates.
     with a short `where:` venue (mark `not_first_author: true` where relevant).
 - `_data/news.yml` — news items, newest first.
 - `_data/attending.yml` — events to attend (newest first), shown as a banner while on.
-- `_data/experience.yml` — positions and education. Reviewer roles list their `venues:`
+- `_data/experience.yml` — positions and education. Reviewer and academic service roles list their `venues:`
   as `name:` plus an optional `full:` name, which is shown as a hover tooltip.
 - `assets/bibtex/*.txt` — one BibTeX file per paper (plain text so they render in-browser).
 - `assets/posters/*.pdf` — posters, named `<venue>-<paper-slug>.pdf`.
@@ -132,6 +132,7 @@ shown after the day (e.g. "Day 6 · GPUs"). Each card has `id` (unique across al
 `length` (`short` for quick recall, `long` for interview questions), `question` and
 `answer`. Answers support `- ` and `1. ` lists, `**bold**`, `*italic*`, `` `code` `` and
 `$...$` maths (drawn by KaTeX, so write a literal dollar sign inside `` `code` ``).
+Questions support the same inline formatting (bold, italic, code and maths), but not lists.
 Nothing else needs changing: new days, areas and topics appear in the page's filters
 automatically. The day comes from the file name (`day_3_...` is "Day 3"; a file not named
 `day_<n>_...` shows under its own name). Files load in name order with numbers sorted

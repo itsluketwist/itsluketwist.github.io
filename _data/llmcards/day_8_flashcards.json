@@ -1,0 +1,398 @@
+{
+  "schema_version": 1,
+  "title": "Breadth",
+  "cards": [
+    {
+      "id": "day8-compute",
+      "area": "Pretraining and Scaling",
+      "topic": "Training Compute",
+      "length": "long",
+      "question": "What is the approximate training compute of a dense LLM, and where does the factor of 6 come from?",
+      "answer": "- $C\\approx6ND$ FLOPs, where $N$ is the number of parameters and $D$ is the number of training tokens.\n- $2ND$ comes from the forward pass (multiplication and addition).\n- $4ND$ comes from the backward pass, calculating gradients with respect to both the weights and the input activations.\n- Attention score calculations, optimiser updates and other costs are additional; this is an approximation for dense models.\n- Example: 7B parameters and 2T tokens gives $8.4\\times10^{22}$ FLOPs."
+    },
+    {
+      "id": "day8-loss-scaling",
+      "area": "Pretraining and Scaling",
+      "topic": "Scaling Laws",
+      "length": "long",
+      "question": "What are scaling laws and Chinchilla compute-optimal training? How do we find the optimal model size and dataset size, and why might we overtrain a smaller model?",
+      "answer": "- Scaling laws are empirical relationships that help predict performance when scaling compute, data or parameters: e.g. $L=E+A/N^\\alpha+B/D^\\beta$.\n- Systematically vary model and data size, measure held-out loss, fit a power law and validate it on larger models before extrapolating.\n- $E$ is the fitted irreducible loss floor, conceptually the inherent conditional entropy of the data distribution.\n- IsoFLOP sweeps fix compute, vary $N$ and $D$, and find the minimum loss. Repeat across compute budgets to estimate optimal allocation.\n- Chinchilla found roughly equal scaling of N and D (around 20 tokens per parameter in its setting); 4x compute means roughly doubling each. The ratio is not universal.\n- We may overtrain a smaller model because it is cheaper and easier to serve than a larger one, even if the training configuration is not compute-optimal."
+    },
+    {
+      "id": "day8-data-pipeline",
+      "area": "Pretraining and Scaling",
+      "topic": "Data",
+      "length": "long",
+      "question": "How would you construct a large-scale pretraining dataset, and why and how would you deduplicate it?",
+      "answer": "- Gather raw data (web, books, code, etc.), extract text, clean formatting, identify languages and filter for quality and sensitive information.\n- Deduplicate to avoid wasting compute, excessive memorisation and biased data representation; decontaminate against benchmarks for fair evaluations.\n- Exact deduplication hashes documents. Near-duplicate detection represents documents as sets of n-gram shingles and estimates their Jaccard similarity with MinHash.\n- Locality-sensitive hashing (LSH) finds similar candidates without comparing every pair.\n- Choose the training mixture, tokenise, shuffle and pack sequences; retain held-out validation data."
+    },
+    {
+      "id": "day8-mixture",
+      "area": "Pretraining and Scaling",
+      "topic": "Data",
+      "length": "long",
+      "question": "How are pretraining data mixtures selected and why might they change over training?",
+      "answer": "- Choose proportions of natural language, code, maths and other domains according to the capabilities you want.\n- Similar to scaling laws, test different mixtures on smaller proxy models, compare losses and downstream evaluations, then scale up cautiously.\n- Sampling weights need not match the raw amount of data available in each domain.\n- Later training can introduce higher-quality or more technical data to specialise capabilities such as code and maths (data annealing).\n- Retain diverse data to preserve general capabilities; oversampling can lead to overfitting."
+    },
+    {
+      "id": "day8-wsd",
+      "area": "Pretraining and Scaling",
+      "topic": "Optimisation",
+      "length": "long",
+      "question": "What is warmup–stable–decay (WSD), and why can it be more flexible than cosine decay?",
+      "answer": "- Warmup–stable–decay has a warmup period, a long period of constant LR and a final decay period (not necessarily linear).\n- The advantage is that training length need not be fixed: extend the stable phase if more compute becomes available.\n- Can branch from different checkpoints into separate decay phases rather than rerunning the whole training run.\n- Cosine decay normally requires a fixed training horizon; extending it after the decay starts is less straightforward."
+    },
+    {
+      "id": "day8-critical-batch",
+      "area": "Pretraining and Scaling",
+      "topic": "Optimisation",
+      "length": "long",
+      "question": "What is critical batch size, and why might it grow over training?",
+      "answer": "- Larger batches reduce gradient noise and may improve GPU utilisation, but these are separate benefits.\n- Below the critical batch size, increasing batch size reduces the steps needed to reach a target loss, with relatively little increase in total tokens.\n- Above it, reductions in the number of steps diminish; reaching the same loss can require more tokens and compute.\n- Critical batch size is an optimisation concept, not the point at which the GPU is fully utilised.\n- It can grow as training progresses, motivating batch-size warmup. LR may also need to change with batch size."
+    },
+    {
+      "id": "day8-continued-pretraining",
+      "area": "Pretraining and Scaling",
+      "topic": "Training Stages",
+      "length": "long",
+      "question": "When is continued pretraining preferable to SFT, and how can it preserve general capabilities?",
+      "answer": "- Continued pretraining uses raw domain text and next-token prediction to learn new knowledge and language/domain capabilities.\n- SFT uses instruction–response examples to introduce specific behaviours, response formats and capabilities (e.g. tool use).\n- To reduce catastrophic forgetting during continued pretraining, mix in representative general training data (replay), use a suitable lower LR and monitor general evaluations."
+    },
+    {
+      "id": "day8-long-context",
+      "area": "Pretraining and Scaling",
+      "topic": "Training Stages",
+      "length": "long",
+      "question": "Why train on short sequences first and extend context length late in pretraining?",
+      "answer": "- Short sequences are cheaper to train on because full attention costs $O(T^2d)$ per sequence and $O(Td)$ per token.\n- Increasing context from 4K to 128K multiplies attention compute by 1,024 per sequence or 32 per token (not necessarily total model compute).\n- High-quality long-context data is also harder to gather in large quantities.\n- Learn general capabilities with shorter sequences first, then extend the context with high-quality long-context data and positional adjustments such as YaRN."
+    },
+    {
+      "id": "day8-fim",
+      "area": "Pretraining and Scaling",
+      "topic": "Code Generation",
+      "length": "long",
+      "question": "How does fill-in-the-middle (FIM) train a causal LLM to infill missing code without architecture changes?",
+      "answer": "- Split the original code into a prefix, middle and suffix; switch the order so the model receives the start, then the end, then generates the middle.\n- PSM: `<PRE>` prefix `<SUF>` suffix `<MID>` middle, followed by an end marker. SPM reverses prefix and suffix.\n- Standard causal masking and next-token prediction remain valid because the middle can attend to both earlier segments.\n- At inference, supply prefix, suffix and the middle marker; the generated span can have variable length within the context limit.\n- Mix FIM and ordinary left-to-right training examples to preserve both capabilities."
+    },
+    {
+      "id": "day8-vocab",
+      "area": "Pretraining and Scaling",
+      "topic": "Tokenisation",
+      "length": "long",
+      "question": "What are the trade-offs of increasing vocabulary size, and how is a BPE vocabulary trained?",
+      "answer": "- BPE starts from characters or bytes, and repeatedly merges the most frequent adjacent pair of tokens until the desired vocabulary size is reached.\n- Larger vocabularies can represent more niche words, languages and code efficiently, reducing the number of tokens for the same text.\n- Embedding and output projection matrices each have $Vd$ parameters (one matrix if weight-tied). A larger vocabulary increases projection/softmax cost.\n- Smaller vocabularies fragment more words and increase sequence length; they do not necessarily lose the meaning of those words."
+    },
+    {
+      "id": "day8-perplexity",
+      "area": "Evaluation",
+      "topic": "Language Modelling",
+      "length": "long",
+      "question": "What is perplexity, what does a given value mean, how can we compare tokenisers, and why might it diverge from reasoning performance?",
+      "answer": "- Perplexity is the exponential of mean cross-entropy on held-out data: $\\mathrm{PPL}=e^{L_{CE}}=\\exp(-\\frac{1}{T}\\sum_t\\log p(x_t|x_{<t}))$.\n- Minimum 1. PPL of 10 means geometric mean true-token probability 0.1.\n- High PPL means poor prediction of the true tokens, not necessarily more randomness: a model could be confidently wrong.\n- Tokenisers split the same text into different numbers of tokens, so per-token perplexity is not directly comparable. Use bits per byte on identical text: $\\mathrm{BPB}=\\mathrm{total\\ NLL}/(\\ln2\\times\\mathrm{bytes})$.\n- PPL can improve through better predictions of common words, syntax or facts without better reasoning; measure downstream capabilities separately."
+    },
+    {
+      "id": "day8-likelihood",
+      "area": "Evaluation",
+      "topic": "Evaluation Protocols",
+      "length": "long",
+      "question": "How do labs evaluate models throughout pretraining? Explain likelihood-based multiple-choice scoring and how it differs from generation-based evaluation.",
+      "answer": "- Early base models do not necessarily follow chat instructions, so use held-out losses/perplexities and benchmarks framed as text completions.\n- Likelihood-based scoring compares logits/log probabilities of options A/B/C/D, or the probabilities of their answer text as continuations.\n- For multi-token options, teacher-force each answer and sum conditional log probabilities: $\\log p(a|q)=\\sum_t\\log p(a_t|q,a_{<t})$.\n- Summing can favour shorter responses; mean log probability can mitigate this but is no longer a joint probability.\n- Generation-based evaluation produces text, extracts the answer and scores it. lm-evaluation-harness supports loglikelihood, loglikelihood_rolling and generate_until."
+    },
+    {
+      "id": "day8-harness-disagreement",
+      "area": "Evaluation",
+      "topic": "Evaluation Protocols",
+      "length": "long",
+      "question": "Why might the same model and benchmark receive different scores from different evaluation harnesses?",
+      "answer": "- Differences in temperature, sampling, max generation length, stop sequences, seeds, number of samples and pass@1/pass@k can substantially change results.\n- Harnesses may use different chat templates, system prompts, few-shot demonstrations or benchmark versions/subsets.\n- They may extract answers differently or use likelihood-based versus generation-based scoring, with different length normalisation.\n- Repeated sampling estimates stochastic variation; it does not fix systematic differences in evaluation protocols."
+    },
+    {
+      "id": "day8-judge",
+      "area": "Evaluation",
+      "topic": "Preference Evaluation",
+      "length": "long",
+      "question": "How can open-ended instruction models be evaluated, and what biases affect LLM-as-a-judge?",
+      "answer": "- Open-ended responses are hard to evaluate when there is no fixed answer format or exact solution. Human pairwise preferences can estimate win rates or relative rankings (e.g. Bradley–Terry).\n- LLMs are good at understanding differently presented responses and provide scalable judging, but have biases.\n- Position bias (favouring one candidate position): swap order and aggregate.\n- Verbosity bias (favouring longer responses): use length-controlled evaluation.\n- Self-preference (favouring their own model's outputs): use independent/multiple judges. Validate against humans and use a clear rubric or exact checks where possible."
+    },
+    {
+      "id": "day8-general-benchmarks",
+      "area": "Evaluation",
+      "topic": "Benchmarks",
+      "length": "long",
+      "question": "What do the major general-purpose, reasoning, instruction-following and code-generation benchmarks measure?",
+      "answer": "- **MMLU:** Massive Multitask Language Understanding; multiple-choice general knowledge across 57 subjects. **MMLU-Pro:** harder, more reasoning-focused, up to 10 options rather than 4.\n- **GPQA:** Graduate-Level Google-Proof Q&A; expert-level science (physics, chemistry, biology).\n- **GSM8K:** grade-school maths. **MATH:** harder competition-level maths.\n- **HellaSwag:** commonsense reasoning via choosing the most plausible continuation.\n- **IFEval:** automatically verifiable instruction following (e.g. word counts, required words).\n- **HumanEval/MBPP:** standalone function generation with executable unit tests.\n- **LiveCodeBench:** competitive coding tasks updated over time; temporal splits help mitigate contamination.\n- **SWE-bench Verified:** human-validated subset of real repository-level GitHub issues, evaluated with tests."
+    },
+    {
+      "id": "day8-contamination",
+      "area": "Evaluation",
+      "topic": "Contamination",
+      "length": "long",
+      "question": "How can you investigate benchmark contamination with and without access to the training data?",
+      "answer": "- With access to training data, search for exact matches, n-gram overlaps, near duplicates and solutions.\n- Without access, test verbatim completions, paraphrase or meaningfully vary benchmark questions, and compare on newly created tasks.\n- Canary strings are unique markers embedded in benchmark files: if a model can reproduce one, the benchmark has likely leaked into its training data (pipelines can also filter them out).\n- A performance drop on paraphrases suggests possible contamination but is not proof: models are naturally sensitive to prompt variation.\n- Prevent contamination using decontamination and temporal splits."
+    },
+    {
+      "id": "day8-rag-pipeline",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Pipeline",
+      "length": "long",
+      "question": "Describe a RAG system end-to-end, including how you construct the retrieval index and the trade-offs in chunk size.",
+      "answer": "- RAG has two main parts: indexing and querying.\n- Indexing: gather, clean and chunk documents, then encode them with an embedding model or lexical features. Store in a searchable index with metadata for attribution.\n- Querying: encode the query, retrieve the closest documents, optionally rerank using a better model, and add the selected documents to the generation prompt.\n- Small chunks give precise matches but may miss context; oversized chunks dilute embeddings and waste context.\n- Use overlapping chunks, document structure (e.g. functions/classes for code), or retrieve smaller chunks and expand to parent context."
+    },
+    {
+      "id": "day8-rag-vs-ft",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Pipeline",
+      "length": "long",
+      "question": "When should RAG be preferred over fine-tuning or using a long context?",
+      "answer": "- RAG is useful when the model needs information that changes over time, is private or extensive, or needs attribution. Updating the index is cheaper than retraining the model.\n- Fine-tuning is good for teaching specific behaviours, capabilities and response formats.\n- Long context is useful when relevant information is already available and needs joint reasoning, but is expensive and can suffer lost-in-the-middle effects.\n- These approaches can complement each other."
+    },
+    {
+      "id": "day8-sparse-dense",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Retrieval",
+      "length": "long",
+      "question": "Compare sparse (BM25), dense and hybrid retrieval.",
+      "answer": "- BM25 uses lexical overlap: saturating term frequency, inverse document frequency and document length normalisation. Cheap and explainable; good for rare identifiers and exact code symbols.\n- Dense retrieval uses learned embeddings and cosine similarity/dot products to match meaning, including paraphrases and nuanced similarities.\n- Hybrid retrieval combines sparse and dense results, e.g. reciprocal rank fusion: sum $1/(k+r)$ across rankings, where $r$ is rank and $k$ is a constant.\n- Retrieving a shortlist and applying a better model is two-stage retrieval/reranking, not the definition of hybrid retrieval."
+    },
+    {
+      "id": "day8-rerank",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Retrieval",
+      "length": "long",
+      "question": "How can dense retrieval scale to a very large corpus, and why might reranking improve it? Explain ANN, bi-encoders and cross-encoders.",
+      "answer": "- Bi-encoders independently produce query and document embeddings, so document vectors can be precomputed. Exhaustive comparison becomes expensive at corpus scale.\n- ANN trades recall for speed: IVF clusters vectors and searches nearby clusters; HNSW navigates a hierarchical neighbour graph; PQ compresses subvectors with learned codebooks.\n- Cross-encoders jointly process each query/document pair, allowing richer token-level interactions and direct relevance scoring, but require a forward pass per pair.\n- Retrieve a shortlist cheaply, rerank it with a cross-encoder, then send the best few documents to the generation model."
+    },
+    {
+      "id": "day8-infonce",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Embeddings",
+      "length": "long",
+      "question": "How does contrastive learning train an embedding model? Explain InfoNCE, representation collapse and the role of different types of negatives.",
+      "answer": "- Contrastive learning pushes embeddings of matching query/document pairs closer and non-matching pairs apart.\n- Minimising positive distance alone admits representation collapse: the model could map everything to the same embedding.\n- For L2-normalised embeddings $Q,D\\in\\mathbb{R}^{B\\times d}$, compute logits $S=QD^\\top/\\tau$ of shape $B\\times B$. The diagonal contains positive pairs.\n- InfoNCE is cross-entropy over the similarity scores: $L_i=-\\log(e^{S_{ii}}/\\sum_j e^{S_{ij}})$. Temperature controls sharpness.\n- In-batch negatives reuse the other documents ($B(B-1)$ potential negatives). Easy negatives are obviously wrong; hard negatives are similar but not relevant; false negatives are actually relevant despite their negative label."
+    },
+    {
+      "id": "day8-pooling",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Embeddings",
+      "length": "long",
+      "question": "How does a transformer produce a fixed-size sequence embedding, and what is Matryoshka Representation Learning?",
+      "answer": "- Take the final non-padding token's hidden state in a causal decoder (last-token pooling), or the mean of non-padding hidden states. Bidirectional encoders can use a trained CLS token.\n- This produces a fixed-size vector of dimension $d_{model}$, optionally followed by a projection and L2-normalisation.\n- Matryoshka Representation Learning applies contrastive losses to several nested prefixes of the same embedding, e.g. 128/256/512/1024 dimensions.\n- At inference, truncate and renormalise the embedding. Shorter vectors trade some potential accuracy for cheaper storage and retrieval."
+    },
+    {
+      "id": "day8-rag-eval",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Evaluation",
+      "length": "long",
+      "question": "How do you evaluate and diagnose a RAG system?",
+      "answer": "- Evaluate both the quality of the selected documents and the quality of the final model responses.\n- Retrieval: Recall@k (fraction of relevant documents retrieved), MRR (mean reciprocal rank of the first relevant result), nDCG (graded relevance discounted by rank).\n- Generation: correctness, faithfulness to retrieved evidence and attribution. Use labelled test sets, human checks or validated LLM judges.\n- Compare RAG off, normal RAG and oracle RAG (supply known relevant documents).\n- If oracle retrieval substantially improves performance, retrieval is a likely bottleneck; if oracle performance is still poor, there may be a generation/context-use problem."
+    },
+    {
+      "id": "day8-collectives",
+      "area": "Distributed Training",
+      "topic": "Collectives",
+      "length": "long",
+      "question": "What do the common distributed-training collectives do? Explain ring all-reduce and its communication volume.",
+      "answer": "- Broadcast: one rank sends its tensor to all ranks. All-gather: every rank receives the concatenation of all shards.\n- All-reduce: performs an element-wise reduction (e.g. sum) and returns the full result to each rank. Reduce-scatter: reduce and distribute one resulting shard to each rank.\n- All-to-all: each rank sends distinct chunks to every other rank (e.g. MoE token dispatch). Barrier: all ranks wait until they reach a point.\n- Ring all-reduce = reduce-scatter followed by all-gather.\n- For $S$ bytes and $n$ GPUs, each phase takes $n-1$ transfers of $S/n$ bytes per GPU. Total bytes sent per GPU: $2(n-1)S/n\\approx2S$ (same received). Bandwidth-efficient, but latency grows with the number of ranks."
+    },
+    {
+      "id": "day8-ddp",
+      "area": "Distributed Training",
+      "topic": "Data Parallelism",
+      "length": "long",
+      "question": "Walk through a training step in DDP and FSDP. Why do they use different collectives, and what is the communication/memory trade-off?",
+      "answer": "- DDP holds the full model, gradients and optimiser states on each GPU. Each rank processes its local batch.\n- DDP all-reduces/averages gradients across ranks during backward (often in buckets overlapping communication and compute); identical optimiser updates keep weights synchronised. Account for uneven token counts.\n- Fully Sharded Data Parallelism (FSDP) shards optimiser states, gradients and weights across GPUs. All-gather the current layer's weights, process the local batch and reshard.\n- During backward, all-gather weights again, calculate local gradients, then reduce-scatter gradients so each rank has contributions from all data for its own shard.\n- Each rank updates its local shard. For equally sized weights/gradients, typical reshard-after-forward FSDP sends about $3S(n-1)/n$ bytes per rank vs DDP's $2S(n-1)/n$ (about 1.5x communication), trading communication for memory savings."
+    },
+    {
+      "id": "day8-checkpoint",
+      "area": "Distributed Training",
+      "topic": "Checkpointing",
+      "length": "long",
+      "question": "What must be saved to resume distributed training accurately?",
+      "answer": "- Model weights and optimiser states (e.g. Adam's first and second moments).\n- LR scheduler, global step and position in the data sampler/loader.\n- RNG state for each rank and mixed-precision loss scaler if applicable.\n- At optimiser-step boundaries, activations and gradients need not be saved; mid-accumulation recovery needs extra state or replay.\n- Sharded checkpoints can be resharded for another world size, but exact bitwise reproducibility may change with topology, kernels or ordering."
+    },
+    {
+      "id": "day8-mfu",
+      "area": "Distributed Training",
+      "topic": "Efficiency",
+      "length": "long",
+      "question": "What is MFU versus HFU, what limits utilisation, and how should hardware topology influence distributed training?",
+      "answer": "- MFU (model FLOPs utilisation) is useful model FLOP/s divided by theoretical peak hardware FLOP/s for the relevant precision: $\\mathrm{MFU}\\approx6N\\times\\mathrm{global\\ tokens/s}/(G\\times\\mathrm{peak\\ FLOP/s\\ per\\ GPU})$.\n- HFU (hardware FLOPs utilisation) counts actually executed FLOPs, including overhead such as activation recomputation.\n- Activation checkpointing trades activation memory capacity for extra compute. HFU can increase while MFU falls if recomputation reduces token throughput; memory savings can also enable better throughput.\n- Both are affected by memory bandwidth, communication, inefficient kernels, pipeline bubbles and data loading.\n- NVLink/NVSwitch within nodes is typically faster than inter-node links. Frequent layer-wise TP collectives and EP all-to-all benefit from fast links; DP/PP can often span nodes.\n- Example: 7B dense model, 20k tokens/s globally, 8 GPUs at 250 TFLOP/s each: $6(7\\times10^9)(2\\times10^4)/(8\\times250\\times10^{12})=42\\%$. MFU is a dimensionless ratio; watch the units."
+    },
+    {
+      "id": "day8-compute-short",
+      "area": "Pretraining and Scaling",
+      "topic": "Training Compute",
+      "length": "short",
+      "question": "What are the approximate forward, backward and total FLOPs of dense LLM training?",
+      "answer": "$2ND$, $4ND$, and $6ND$, respectively."
+    },
+    {
+      "id": "day8-loss-scaling-short",
+      "area": "Pretraining and Scaling",
+      "topic": "Scaling Laws",
+      "length": "short",
+      "question": "What is the irreducible term $E$ in the scaling law?",
+      "answer": "The fitted asymptotic cross-entropy floor, conceptually the inherent conditional entropy of the underlying data distribution."
+    },
+    {
+      "id": "day8-isoflop-short",
+      "area": "Pretraining and Scaling",
+      "topic": "Scaling Laws",
+      "length": "short",
+      "question": "What is an IsoFLOP sweep?",
+      "answer": "Vary parameters and training tokens at a fixed FLOP budget, then find the combination minimising validation loss."
+    },
+    {
+      "id": "day8-dedup-short",
+      "area": "Pretraining and Scaling",
+      "topic": "Data",
+      "length": "short",
+      "question": "What do MinHash and LSH do in deduplication?",
+      "answer": "MinHash estimates set similarity from compact signatures; LSH groups similar signatures to efficiently find near-duplicate candidates."
+    },
+    {
+      "id": "day8-wsd-short",
+      "area": "Pretraining and Scaling",
+      "topic": "Optimisation",
+      "length": "short",
+      "question": "What is the key advantage of WSD over cosine decay?",
+      "answer": "The stable phase can be extended without committing to the total training horizon; decay can branch from different checkpoints."
+    },
+    {
+      "id": "day8-critical-batch-short",
+      "area": "Pretraining and Scaling",
+      "topic": "Optimisation",
+      "length": "short",
+      "question": "What is critical batch size?",
+      "answer": "The approximate batch size beyond which increasing batch size yields diminishing optimisation returns and can harm token efficiency."
+    },
+    {
+      "id": "day8-fim-short",
+      "area": "Pretraining and Scaling",
+      "topic": "Code Generation",
+      "length": "short",
+      "question": "How does FIM avoid requiring bidirectional attention?",
+      "answer": "Reorder the training sequence so both prefix and suffix precede the missing middle, with sentinel tokens identifying the segments."
+    },
+    {
+      "id": "day8-perplexity-short",
+      "area": "Evaluation",
+      "topic": "Language Modelling",
+      "length": "short",
+      "question": "How are perplexity and cross-entropy related?",
+      "answer": "$\\mathrm{PPL}=e^{L_{CE}}$ (natural-log CE); minimum 1. PPL=10 implies geometric mean next-token probability 0.1."
+    },
+    {
+      "id": "day8-bpb-short",
+      "area": "Evaluation",
+      "topic": "Language Modelling",
+      "length": "short",
+      "question": "What metric allows comparison of language modelling loss across tokenisers?",
+      "answer": "Bits per byte (BPB) on identical text: total NLL / $(\\ln2\\times\\mathrm{bytes})$."
+    },
+    {
+      "id": "day8-likelihood-short",
+      "area": "Evaluation",
+      "topic": "Evaluation Protocols",
+      "length": "short",
+      "question": "How do you score a multi-token answer without generating it?",
+      "answer": "Sum the teacher-forced conditional log probabilities of its tokens; optionally normalise by answer length."
+    },
+    {
+      "id": "day8-judge-short",
+      "area": "Evaluation",
+      "topic": "Preference Evaluation",
+      "length": "short",
+      "question": "What are three common LLM-as-a-judge biases?",
+      "answer": "Position bias, verbosity/length bias, and self-preference."
+    },
+    {
+      "id": "day8-general-benchmarks-short",
+      "area": "Evaluation",
+      "topic": "Benchmarks",
+      "length": "short",
+      "question": "What do MMLU and GPQA stand for?",
+      "answer": "Massive Multitask Language Understanding; Graduate-Level Google-Proof Q&A."
+    },
+    {
+      "id": "day8-ifeval-short",
+      "area": "Evaluation",
+      "topic": "Benchmarks",
+      "length": "short",
+      "question": "What does IFEval evaluate?",
+      "answer": "Automatically verifiable instruction following."
+    },
+    {
+      "id": "day8-sparse-dense-short",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Retrieval",
+      "length": "short",
+      "question": "When is BM25 likely better than dense retrieval?",
+      "answer": "Exact or rare identifiers, error codes, names and keywords. Dense retrieval excels at semantic matches and paraphrases."
+    },
+    {
+      "id": "day8-ann-short",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Retrieval",
+      "length": "short",
+      "question": "Which ANN technique uses clusters, which uses a graph, and which compresses vectors?",
+      "answer": "IVF uses clusters, HNSW uses a graph, PQ compresses subvectors with codebooks."
+    },
+    {
+      "id": "day8-hybrid-short",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Retrieval",
+      "length": "short",
+      "question": "What is hybrid retrieval, and how does it differ from reranking?",
+      "answer": "Hybrid retrieval combines sparse and dense retrieval results. Reranking rescores a retrieved shortlist with a stronger model and can be used alongside it."
+    },
+    {
+      "id": "day8-infonce-short",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Embeddings",
+      "length": "short",
+      "question": "What is the InfoNCE loss for a batch of aligned query/document embeddings?",
+      "answer": "Normalise $Q$ and $D$, compute `logits = Q @ D.T / temperature`, then cross-entropy with labels `arange(B)`."
+    },
+    {
+      "id": "day8-matryoshka-short",
+      "area": "Retrieval-Augmented Generation",
+      "topic": "Embeddings",
+      "length": "short",
+      "question": "What is Matryoshka Representation Learning?",
+      "answer": "Apply contrastive losses to nested prefixes of an embedding so it can be truncated and renormalised at inference."
+    },
+    {
+      "id": "day8-collectives-short",
+      "area": "Distributed Training",
+      "topic": "Collectives",
+      "length": "short",
+      "question": "What is the difference between all-reduce and reduce-scatter?",
+      "answer": "Both reduce tensors; all-reduce returns the complete result to every rank, reduce-scatter leaves different result shards on different ranks."
+    },
+    {
+      "id": "day8-ring-short",
+      "area": "Distributed Training",
+      "topic": "Collectives",
+      "length": "short",
+      "question": "What two collectives constitute ring all-reduce?",
+      "answer": "Reduce-scatter then all-gather."
+    },
+    {
+      "id": "day8-mfu-short",
+      "area": "Distributed Training",
+      "topic": "Efficiency",
+      "length": "short",
+      "question": "Why can activation checkpointing increase HFU yet decrease MFU?",
+      "answer": "Recomputation can increase actual arithmetic utilisation, but if tokens/s falls it reduces useful model FLOP/s. MFU excludes recomputation."
+    },
+    {
+      "id": "day8-mfu-calc-short",
+      "area": "Distributed Training",
+      "topic": "Efficiency",
+      "length": "short",
+      "question": "Approximate MFU for a dense 7B model at 20k global tokens/s on eight 250 TFLOP/s GPUs?",
+      "answer": "$6\\times7\\times10^9\\times20{,}000/(8\\times250\\times10^{12})=0.42=42\\%$."
+    }
+  ]
+}

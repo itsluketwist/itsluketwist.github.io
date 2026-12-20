@@ -1,0 +1,686 @@
+{
+  "schema_version": 1,
+  "title": "Architectures",
+  "cards": [
+    {
+      "id": "day7-moe-parameters",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "long",
+      "question": "How does MoE differ from a dense Transformer, and how do we calculate total and active parameter counts?",
+      "answer": "- **Dense Transformers** have a single FFN per layer that all tokens pass through.\n- **MoE** replaces this with multiple independent FFNs (experts), with a router determining which experts process each token.\n- For $N$ experts, $k$ selected experts and $P$ parameters per expert: total expert parameters = $NP$; active expert parameters = $kP$.\n- Router, shared experts and other non-routed parameters must also be included where appropriate.\n- MoE increases model capacity without proportionally increasing computation per token, although all expert weights must remain accessible."
+    },
+    {
+      "id": "day7-moe-routing",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "long",
+      "question": "How does top-k expert routing work, and how is the router trained despite non-differentiable expert selection?",
+      "answer": "- A learned projection $W_r:[D,N]$ maps each token's hidden state to $N$ expert logits.\n- A function such as softmax converts logits into routing weights, and the top-k experts are selected.\n- Selected weights may be renormalised, and the expert outputs are combined using a weighted sum.\n- **Top-k selection is non-differentiable**, but the selected routing weights are differentiable, allowing the router to be trained through backpropagation.\n- With top-1 routing, renormalising the selected weight to 1 removes this gradient, so the original probability can be retained instead."
+    },
+    {
+      "id": "day7-moe-balancing",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "long",
+      "question": "What is expert collapse, and how do loss-based and auxiliary-loss-free balancing address it?",
+      "answer": "- **Expert collapse** occurs when a subset of experts becomes overused while others receive relatively little training.\n- This wastes model capacity and creates computational imbalances across GPUs.\n- **Auxiliary load balancing** adds a loss encouraging a more even distribution of expert assignments, using actual assignment frequencies and differentiable routing probabilities.\n- Too large a balancing coefficient can interfere with the language modelling objective.\n- **Auxiliary-loss-free balancing** dynamically adjusts an expert's routing bias: increasing it for underused experts and decreasing it for overused experts.\n- These biases are adjusted separately from backpropagation and can influence selection without changing the weights used to combine expert outputs."
+    },
+    {
+      "id": "day7-expert-parallelism",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "long",
+      "question": "How does expert parallelism work, and what are the computational, memory and communication trade-offs of MoE and increased expert granularity?",
+      "answer": "- **Expert parallelism (EP)** distributes experts across GPUs, with tokens dispatched to their selected experts and outputs returned through all-to-all communication.\n- Uneven expert usage creates bottlenecks because GPUs with popular experts perform more computation.\n- MoE reduces computation relative to a dense model of equivalent total parameter count, but still requires access to all expert weights.\n- Larger batches improve expert utilisation, weight reuse and arithmetic intensity.\n- **Increased granularity** uses more, smaller experts while potentially maintaining similar total and active parameter counts.\n- This improves flexibility and potential specialisation but introduces more routing overhead, potentially more communication and less efficient matrix multiplications."
+    },
+    {
+      "id": "day7-attention-cache-comparison",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "long",
+      "question": "How do MHA, MQA, GQA and MLA differ, and how do we calculate their KV-cache requirements?",
+      "answer": "- **MHA:** each query head has its own key and value heads.\n- **MQA:** all query heads share a single key and value head.\n- **GQA:** groups of query heads share key and value heads, balancing flexibility and memory efficiency.\n- **MLA:** stores a compressed joint KV representation per token, with head-specific up-projections and a separate rotary key component.\n- For batch $B$, context $T$, layers $L$, bytes per element $s$, head dimension $d_h$, and head counts $H_Q,H_{KV}$: MHA = $2BTLH_Qd_hs$; MQA = $2BTLd_hs$; GQA = $2BTLH_{KV}d_hs$.\n- MLA = $BTL(c+r)s$, where $c$ is the KV latent dimension and $r$ the rotary key dimension. There is no head-count multiplier in the compressed MLA cache."
+    },
+    {
+      "id": "day7-mla-weight-absorption",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "long",
+      "question": "How does weight absorption work in MLA, and why does RoPE require a separate positional component?",
+      "answer": "- MLA projects each hidden state down into a compressed joint KV representation $c$, with separate key and value up-projections.\n- **Key weight absorption:** move the key up-projection onto the query side: $q(cW_K)^\\top=(qW_K^\\top)c^\\top$.\n- **Value weight absorption:** move the value up-projection after the weighted sum: $\\sum_j a_jc_jW_V=(\\sum_j a_jc_j)W_V$.\n- This avoids reconstructing historical keys and values during decoding.\n- Standard RoPE interferes with key absorption because the rotation depends on each historical token's position.\n- MLA separates the content and rotary components, allowing weight absorption while retaining positional information."
+    },
+    {
+      "id": "day7-cross-layer-sharing",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "long",
+      "question": "How do cross-layer attention sharing and YOCO work, and what are their efficiency and representational trade-offs?",
+      "answer": "- **Cross-layer attention sharing (CLA)** allows multiple layers to share KV representations, commonly between pairs of nearby layers.\n- Later layers retain their own queries but use keys and values produced by an earlier layer.\n- **YOCO (You Only Cache Once)** extends this idea, using an earlier section of the network to produce a global cache that later layers attend to.\n- These techniques reduce KV-cache memory and potentially KV projection computation.\n- YOCO's architecture can also enable early exit during prefilling of historical prompt tokens.\n- Sharing reduces representational flexibility because later layers cannot independently derive the shared KV representations from their own hidden states."
+    },
+    {
+      "id": "day7-sliding-window",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "long",
+      "question": "What is sparse attention, and how does sliding-window attention affect computational complexity, cache size and receptive field?",
+      "answer": "- **Sparse attention** restricts attention to selected tokens rather than all causally available tokens.\n- **Sliding-window attention (SWA)** restricts attention to a fixed window of the most recent $W$ tokens.\n- Prefill attention complexity reduces from $O(T^2)$ to $O(TW)$, and decoding attention complexity reduces from $O(T)$ to $O(W)$, for fixed head dimensions.\n- The KV cache can be bounded by the window size using a rolling buffer.\n- Information can theoretically propagate approximately $LW$ positions through $L$ layers (exactly $L(W-1)$ positions if the window includes the current token), but indirect information retrieval can be unreliable.\n- SWA trades long-range retrieval capabilities for predictable computation and bounded memory."
+    },
+    {
+      "id": "day7-dsa-indexer",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "long",
+      "question": "How does DeepSeek Sparse Attention (DSA) work, including the lightning indexer, its projections and its cache?",
+      "answer": "- **DSA** uses a lightweight learned indexer to select relevant historical tokens before performing main attention.\n- The indexer has separate query and key projections, generally with multiple indexer query heads sharing a single indexer key.\n- Each indexer query is compared against cached indexer keys, followed by ReLU and a learned weighted sum across heads: $I_{t,s}=\\sum_h w_{t,h}\\operatorname{ReLU}(q^I_{t,h}\\cdot k^I_s)$.\n- Top-k token positions are selected, commonly up to 2,048.\n- All main attention heads attend to the selected positions, retaining their own attention distributions.\n- The indexer maintains a separate key cache, requiring only the new token's indexer key to be projected at each decoding step."
+    },
+    {
+      "id": "day7-dsa-training",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "long",
+      "question": "How is the DSA indexer trained, what are its computational and memory costs, and why might we share it across layers?",
+      "answer": "- Initially, the main model operates with full attention and is frozen while the indexer learns to predict its aggregated attention distributions.\n- This uses **KL divergence** between the target attention distribution and predicted indexer distribution.\n- Sparse attention is then enabled, and the main model and indexer continue training with their respective language modelling and indexer losses.\n- Main attention prefill complexity becomes $O(Tk)$, but the lightweight indexer still introduces an $O(T^2)$ term.\n- Unlike SWA, DSA retains historical cache entries because future tokens may need them.\n- **Cross-layer indexer sharing** reduces repeated scoring and top-k selection, at the cost of independent token selection between layers."
+    },
+    {
+      "id": "day7-rope-scaling",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "long",
+      "question": "Why does RoPE struggle with context extrapolation, and how do position interpolation and NTK-aware scaling address this?",
+      "answer": "- RoPE rotates query and key dimension pairs by $m\\theta_i$, where $m$ is the token position and $\\theta_i=b^{-2i/d}$ is the rotation frequency (for rotary dimension $d$).\n- Beyond the training context length, the model encounters unfamiliar positional relationships and rotations.\n- **Position interpolation** divides every rotation frequency by a context extension factor $s$, fitting more tokens into the same rotational range.\n- This reduces local positional resolution because neighbouring tokens have smaller rotational differences.\n- **NTK-aware scaling** increases the RoPE base, progressively reducing frequencies across dimension pairs while preserving the highest frequency.\n- Both techniques can benefit from additional long-context training without repeating full pretraining."
+    },
+    {
+      "id": "day7-yarn",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "long",
+      "question": "How does YaRN combine NTK-by-parts interpolation with attention temperature scaling, and why are both useful?",
+      "answer": "- **NTK-by-parts interpolation** selectively scales frequencies according to how much they rotate within the original training context.\n- High-frequency dimension pairs remain unchanged, preserving local positional resolution.\n- Low-frequency pairs are divided by the extension factor, with intermediate frequencies receiving partial scaling.\n- **Attention temperature scaling** sharpens the softmax distribution to compensate for potentially increased attention entropy at longer contexts.\n- YaRN combines improved positional generalisation with better attention concentration.\n- It does not itself reduce attention computation or KV-cache memory."
+    },
+    {
+      "id": "day7-linear-attention",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "long",
+      "question": "How does linear attention work, and how does its recurrent memory differ from a conventional or compressed KV cache?",
+      "answer": "- **Linear attention** replaces softmax attention with a formulation allowing matrix multiplication to be reassociated: $(QK^\\top)V=Q(K^\\top V)$ in the unmasked, unnormalised case.\n- In simple causal linear attention, a recurrent state accumulates historical outer products: $S_t=S_{t-1}+k_tv_t^\\top$, and $y_t=S_t^\\top q_t$.\n- The state has dimensions $d_k\\times d_v$ per head and remains constant in size regardless of sequence length. Some formulations use feature maps and additional normalisation states.\n- Prefill attention complexity is linear in sequence length, with constant per-token decoding complexity for fixed head dimensions.\n- Unlike MLA, which compresses individual historical tokens, linear attention compresses the entire history into a single state.\n- This improves memory efficiency but limits direct retrieval and introduces interference between stored information."
+    },
+    {
+      "id": "day7-lightning-attention",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "long",
+      "question": "How does Lightning Attention use intra-block and inter-block computation to improve hardware efficiency?",
+      "answer": "- **Lightning Attention** improves the hardware efficiency of linear attention by dividing the sequence into blocks.\n- **Intra-block computation** calculates causal linear attention interactions within a block using parallel matrix multiplications (not conventional softmax attention).\n- **Inter-block computation** retrieves information from the accumulated recurrent state of previous blocks.\n- At the end of each block, its key-value contributions are incorporated into the historical state, with any required decay.\n- This reduces the need for sequential token-by-token computation during training and prefill.\n- Blocking is a computational optimisation, rather than a mechanism for improving historical information retention."
+    },
+    {
+      "id": "day7-delta-net",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "long",
+      "question": "How do DeltaNet and Gated DeltaNet improve recurrent memory updates, and why might we combine these architectures with softmax attention?",
+      "answer": "- **DeltaNet** replaces the standard additive state update with a correction based on the value currently predicted by the memory for the new key.\n- Retrieve the previous prediction $\\hat v_t=S_{t-1}^\\top k_t$, and update $S_t=S_{t-1}+\\beta_t k_t(v_t-\\hat v_t)^\\top$.\n- The input-dependent gate $\\beta_t$ controls update strength, allowing existing associations to be selectively overwritten.\n- **Gated DeltaNet** additionally introduces an input-dependent decay gate $\\alpha_t$, controlling how much of the previous state is retained before the delta update.\n- Hybrid architectures combine recurrent attention with softmax attention to balance computational efficiency and direct historical token retrieval."
+    },
+    {
+      "id": "day7-quantisation",
+      "area": "Modern LLM Architectures",
+      "topic": "Quantisation",
+      "length": "long",
+      "question": "How do weight, activation and KV-cache quantisation affect memory, computational throughput and model quality?",
+      "answer": "- **Quantisation** represents tensors at lower numerical precision, reducing storage and memory movement at the cost of numerical error.\n- **Weight quantisation** particularly benefits memory-bandwidth-bound decoding, where model weights must repeatedly be loaded.\n- **Activation quantisation** reduces memory requirements and enables faster low-precision matrix multiplications on supported hardware.\n- **KV-cache quantisation** reduces long-context inference memory and bandwidth requirements.\n- W4A16 primarily reduces weight storage, whereas W8A8 can enable native 8-bit computation.\n- Quantisation does not necessarily reduce the number of arithmetic operations, but can reduce their execution cost. Higher-precision master weights and optimiser states may still be maintained during training."
+    },
+    {
+      "id": "day7-mistral-large-4",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "long",
+      "question": "What are the main architectural components of Mistral Large 4, and what limitations does each address?",
+      "answer": "- **MoE:** approximately 1T total and 52B active parameters, with 72 layers. The first FFN is dense, and the remaining layers use 128 routed experts (top-4) and one shared expert.\n- **MLA:** compresses historical KV representations using a 512-dimensional latent.\n- **DSA:** selects up to 2,048 relevant tokens, reducing the cost of long-context attention.\n- **YOCO and indexer sharing:** reuse KV representations and token selection decisions across certain layers.\n- **YaRN, LeRoPE, NoPE and SSMax:** provide positional and attention flexibility across contexts of up to 1M tokens.\n- Combined, these techniques improve parameter capacity, long-range retrieval and inference efficiency."
+    },
+    {
+      "id": "day7-mistral-model-surgery",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "long",
+      "question": "Why did Mistral change its original attention architecture, how was model surgery performed, and what did this reveal about evaluating architectures?",
+      "answer": "- The original architecture heavily optimised KV-cache memory using MLA, SWA, CLA and YOCO.\n- Despite competitive validation perplexity, it underperformed on downstream agentic tasks such as SWE-bench.\n- **Model surgery** modified a pretrained checkpoint by removing SWA and CLA restrictions while retaining partial YOCO sharing.\n- Newly introduced KV-producing projections were initialised from the previously shared projections, followed by continued training.\n- DSA was subsequently introduced to recover computational efficiency while retaining long-range token retrieval.\n- Similar language modelling loss does not guarantee equivalent downstream capabilities. Architectural evaluations should reflect the intended use case."
+    },
+    {
+      "id": "day7-mistral-positional-encoding",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "long",
+      "question": "How do LeRoPE, NoPE and SSMax work, and why are they useful for long-context attention?",
+      "answer": "- **LeRoPE (learned RoPE)** introduces a learned multiplier for each YaRN-scaled rotary frequency, allowing the model to adapt its positional representation.\n- **NoPE (no positional encoding)** omits explicit positional rotations in selected attention layers, potentially improving position-independent retrieval.\n- Positional information can still be present in the residual stream, and causal masking preserves autoregressive ordering.\n- **SSMax (scaled softmax)** learns position-dependent query scaling separately for each attention head, adapting attention sharpness as context length increases.\n- LeRoPE learns adjustments on top of YaRN frequency scaling; SSMax learns attention scaling rather than using a fixed temperature rule.\n- Mistral Large 4 uses three RoPE layers followed by one NoPE layer in a repeating pattern."
+    },
+    {
+      "id": "day7-mistral-training",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "long",
+      "question": "How does Mistral combine distributed training strategies, expert-group load balancing and router replay to train its large MoE model efficiently?",
+      "answer": "- **Expert parallelism** distributes experts across GPUs, while data parallelism distributes training data across model replicas.\n- **ZeRO-2** partitions gradients and optimiser states across the relevant replica groups without fully sharding their model weights.\n- **Expert-group load balancing** calculates the auxiliary loss within individual EP groups rather than across the global batch, directly addressing local computational bottlenecks.\n- **FP8 training**, activation recomputation, kernel fusion and communication overlap improve hardware efficiency.\n- **Router replay** records expert selections during RL rollout generation and reuses them during teacher-forced training to reduce routing mismatches.\n- Mistral also uses context parallelism for inference; the exact pretraining parallelism configuration is not publicly specified."
+    },
+    {
+      "id": "day7-expert-definition",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "What is an expert in a standard MoE Transformer?",
+      "answer": "A complete, independently parameterised FFN, typically SwiGLU, mapping the hidden dimension back to itself."
+    },
+    {
+      "id": "day7-expert-parameter-count",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "How many parameters does a bias-free SwiGLU expert have with hidden dimension $D$ and intermediate dimension $F$?",
+      "answer": "$3DF$: gate and up projections $[D,F]$, and down projection $[F,D]$."
+    },
+    {
+      "id": "day7-router-shapes",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "What are the router matrix, logits and selected-index shapes for input $[B,T,D]$, $N$ experts and top-k routing?",
+      "answer": "Router $[D,N]$, logits $[B,T,N]$, selected indices and weights $[B,T,k]$."
+    },
+    {
+      "id": "day7-expert-assignments",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "How many token-expert assignments occur for a batch $[B,T,D]$ with top-k routing?",
+      "answer": "$BTk$ per MoE layer, excluding any always-active shared experts."
+    },
+    {
+      "id": "day7-expert-active-total",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "What are the total and active parameters of an MoE FFN with $N$ equal-sized experts, top-k, hidden dimension $D$ and intermediate dimension $F$?",
+      "answer": "Ignoring biases and shared experts, total = $N(3DF)+DN$; active per token = $k(3DF)+DN$ (including the router)."
+    },
+    {
+      "id": "day7-top1-gradient",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "Why does renormalising top-1 routing to 1 prevent the main loss from training the router through its output weight?",
+      "answer": "The selected weight becomes $p/p=1$, a constant whose derivative with respect to $p$ is zero; hard selection itself is non-differentiable."
+    },
+    {
+      "id": "day7-router-combine",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "How are the outputs of selected MoE experts combined?",
+      "answer": "A weighted sum $y=\\sum_{i\\in S}p_i E_i(x)$, often with renormalised selected routing weights, plus any shared expert output."
+    },
+    {
+      "id": "day7-collapse-feedback",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "Why can expert collapse become self-reinforcing?",
+      "answer": "Early routing preferences give popular experts more updates; they may become more useful, attracting still more tokens while other experts remain undertrained."
+    },
+    {
+      "id": "day7-balance-formula",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "What is a common auxiliary load-balancing loss for MoE?",
+      "answer": "$N\\sum_i f_i P_i$, where $f_i$ is the fraction of assignments to expert $i$ and $P_i$ is its mean routing probability. Gradients flow through $P_i$."
+    },
+    {
+      "id": "day7-balance-bias",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "How does auxiliary-loss-free expert balancing adjust routing biases?",
+      "answer": "Increase the bias of underused experts and decrease that of overused experts. Biases affect selection and are updated by a balancing rule, rather than gradient descent."
+    },
+    {
+      "id": "day7-shared-expert",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "Why might an MoE model include a shared expert?",
+      "answer": "It processes every token, allowing broadly useful transformations to be learned separately from routed experts."
+    },
+    {
+      "id": "day7-ep-communication",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "Why does expert parallelism introduce all-to-all communication?",
+      "answer": "Each GPU's tokens may select experts on other GPUs, so tokens are dispatched to expert-hosting devices and outputs returned to their original devices."
+    },
+    {
+      "id": "day7-moe-granularity",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "How can MoE granularity double without changing routed expert parameter counts or approximate arithmetic cost?",
+      "answer": "Double both the number of experts and the number selected, while halving the intermediate dimension of each expert."
+    },
+    {
+      "id": "day7-moe-prefill",
+      "area": "Modern LLM Architectures",
+      "topic": "Mixture-of-Experts",
+      "length": "short",
+      "question": "Why can MoE be relatively more efficient in prefill than low-concurrency decoding?",
+      "answer": "More tokens per expert increase weight reuse, arithmetic intensity and GEMM efficiency; small decode batches may be memory- and communication-bound."
+    },
+    {
+      "id": "day7-gqa-attention-complexity",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "Why does GQA reduce the cache but not proportionally reduce attention-score arithmetic?",
+      "answer": "It shares KV heads but preserves the number of query heads and their separate attention distributions."
+    },
+    {
+      "id": "day7-mha-cache-formula",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "What is the KV-cache size in bytes for MHA or GQA?",
+      "answer": "$2BTLH_{KV}d_hs$, where $s$ is bytes per element; $H_{KV}=H_Q$ for MHA."
+    },
+    {
+      "id": "day7-mla-cache-formula",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "What is the MLA KV-cache size in bytes?",
+      "answer": "$BTL(c+r)s$, where $c$ is the shared KV latent dimension and $r$ the rotary key dimension. No head-count multiplier."
+    },
+    {
+      "id": "day7-cache-calculation",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "Calculate BF16 KV-cache sizes for $B=4,T=8192,L=32,d_h=128$, with MHA (32 heads), GQA (8 KV heads), and MLA ($c=512,r=64$).",
+      "answer": "MHA = 16 GiB; GQA = 4 GiB; MLA = 1.125 GiB. Cross-layer sharing every two layers would reduce the GQA cache to 2 GiB."
+    },
+    {
+      "id": "day7-mla-key-absorb",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "Where is the key up-projection absorbed in MLA?",
+      "answer": "Onto the query side: $q(cW_K)^\\top=(qW_K^\\top)c^\\top$."
+    },
+    {
+      "id": "day7-mla-value-absorb",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "Where is the value up-projection absorbed in MLA?",
+      "answer": "After the weighted sum: $\\sum_j a_j(c_jW_V)=(\\sum_j a_jc_j)W_V$; it can then be combined with the output projection."
+    },
+    {
+      "id": "day7-mla-rope",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "Why is ordinary RoPE incompatible with straightforward key weight absorption?",
+      "answer": "Position-dependent rotations sit between the key up-projection and query-key dot product, preventing a single absorbed query from working against all historical latents."
+    },
+    {
+      "id": "day7-mla-arithmetic-intensity",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "Why might MLA be faster despite doing more arithmetic in latent space?",
+      "answer": "It reads much less KV data from HBM, increasing arithmetic intensity and helping memory-bandwidth-bound decoding."
+    },
+    {
+      "id": "day7-cla-vs-temporal-cache",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "How does cross-layer KV sharing differ from ordinary KV caching?",
+      "answer": "Cross-layer sharing reuses representations between layers; ordinary caching reuses historical token representations across decoding steps within a layer."
+    },
+    {
+      "id": "day7-yoco-name",
+      "area": "Modern LLM Architectures",
+      "topic": "Attention and KV-Cache Efficiency",
+      "length": "short",
+      "question": "What does YOCO stand for, and what is its main idea?",
+      "answer": "You Only Cache Once. An earlier part of the model produces global KV representations that multiple later layers reuse."
+    },
+    {
+      "id": "day7-sparse-vs-flash",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "What is the difference between sparse attention and FlashAttention?",
+      "answer": "Sparse attention removes token interactions; FlashAttention computes equivalent full softmax attention with reduced memory traffic."
+    },
+    {
+      "id": "day7-swa-complexity",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "What are the prefill, per-token decode and per-layer cache complexities of SWA with a fixed window $W$?",
+      "answer": "Prefill: $O(TW)$; decode: $O(W)$; cache: $O(W)$, for fixed head dimensions."
+    },
+    {
+      "id": "day7-swa-receptive-field",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "How far can information theoretically travel through $L$ sliding-window layers of window size $W$, including the current token?",
+      "answer": "At most $L(W-1)$ positions backwards, although direct access and reliable information retention are not guaranteed."
+    },
+    {
+      "id": "day7-dsa-cache",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "What does DSA cache, and why does it not generally evict older tokens?",
+      "answer": "Both the main KV representations and a separate compact indexer-key cache. A future query may select any causally accessible token."
+    },
+    {
+      "id": "day7-dsa-indexer-shapes",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "If an indexer has $H_I$ query heads of dimension $d_I$ and $T$ cached keys, what are the score dimensions before and after head aggregation?",
+      "answer": "$[H_I,d_I]\\times[d_I,T]\\rightarrow[H_I,T]$; weighted aggregation across heads produces $[T]$, followed by top-k indices."
+    },
+    {
+      "id": "day7-dsa-head-selection",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "Does each main attention head in DSA select a different set of tokens?",
+      "answer": "No. The indexer produces one selection per query token per layer (or shared layer group); main attention heads retain independent attention weights."
+    },
+    {
+      "id": "day7-dsa-warmup",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "How is a DSA indexer initially trained?",
+      "answer": "Freeze the main model and retain full attention. Train the indexer with KL divergence to match the main attention distribution aggregated across heads."
+    },
+    {
+      "id": "day7-dsa-followup",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "What happens after DSA indexer warm-up?",
+      "answer": "Enable sparse attention and continue training: the main model uses the language modelling loss, and the indexer uses a separate KL objective over selected keys."
+    },
+    {
+      "id": "day7-dsa-complexity",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "Why is standard DSA not strictly linear in prefill sequence length?",
+      "answer": "Its main attention is $O(Tk)$, but the lighter indexer scans historical keys for each query, leaving an $O(T^2)$ scoring term."
+    },
+    {
+      "id": "day7-dsa-sharing",
+      "area": "Modern LLM Architectures",
+      "topic": "Sparse Attention",
+      "length": "short",
+      "question": "What is shared in cross-layer DSA indexer sharing?",
+      "answer": "The selected token indices are reused across layers, avoiding repeated indexer scans and top-k selection; main attention weights and KV representations need not be shared."
+    },
+    {
+      "id": "day7-rope-position-frequency",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "short",
+      "question": "What determines the rotation angle and frequency in RoPE?",
+      "answer": "For rotary dimension $d$, the pair index $i$ determines frequency $\\theta_i=b^{-2i/d}$, and token position $m$ determines total rotation $m\\theta_i$."
+    },
+    {
+      "id": "day7-position-interpolation",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "short",
+      "question": "How do you extend a RoPE context length by factor $s$ using position interpolation?",
+      "answer": "Replace position $m$ by $m/s$, equivalently divide every frequency by $s$. This reduces local positional resolution."
+    },
+    {
+      "id": "day7-ntk-name",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "short",
+      "question": "What does NTK stand for in NTK-aware RoPE scaling?",
+      "answer": "Neural Tangent Kernel. NTK theory suggests networks struggle to learn high-frequency information, motivating scaling that preserves high frequencies; the kernel itself is never computed."
+    },
+    {
+      "id": "day7-ntk-base",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "short",
+      "question": "What happens to RoPE frequencies when its base increases?",
+      "answer": "The highest frequency stays unchanged; progressively lower frequencies are reduced by increasingly large factors."
+    },
+    {
+      "id": "day7-ntk-by-parts",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "short",
+      "question": "Which RoPE dimension pairs does NTK-by-parts interpolate?",
+      "answer": "Preserve high frequencies, fully scale low frequencies, and blend between the two in the intermediate region, across dimension pairs rather than token positions."
+    },
+    {
+      "id": "day7-yarn-softmax",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "short",
+      "question": "How and why does YaRN adjust attention temperature?",
+      "answer": "It uses a lower effective softmax temperature to sharpen attention distributions, helping counteract potentially increased entropy in longer contexts."
+    },
+    {
+      "id": "day7-yarn-not-efficiency",
+      "area": "Modern LLM Architectures",
+      "topic": "Positional Encoding and Context Extension",
+      "length": "short",
+      "question": "Does YaRN reduce the KV cache or the number of attention interactions?",
+      "answer": "No. It addresses positional generalisation and attention concentration, not computational or cache complexity."
+    },
+    {
+      "id": "day7-linear-associativity",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "Why can linear attention reassociate the $QK^\\top V$ calculation but ordinary softmax attention cannot?",
+      "answer": "Matrix multiplication is associative, but softmax is nonlinear and depends on the complete score distribution, so it prevents direct reassociation."
+    },
+    {
+      "id": "day7-linear-state",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "What is the state update and readout for simple causal linear attention?",
+      "answer": "$S_t=S_{t-1}+k_tv_t^\\top$ and $y_t=S_t^\\top q_t$, with state $[d_k,d_v]$ per head, ignoring optional normalisation."
+    },
+    {
+      "id": "day7-linear-vs-mla",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "What is the key difference between MLA and linear attention memory?",
+      "answer": "MLA compresses every historical token independently, so memory grows with context; linear attention combines history into a fixed-size recurrent state."
+    },
+    {
+      "id": "day7-lightning-blocks",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "What are the two components of Lightning Attention block computation?",
+      "answer": "Causal linear attention within the current block and attention-like retrieval from the accumulated state of previous blocks."
+    },
+    {
+      "id": "day7-delta-rule",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "What does DeltaNet add to the standard linear-attention recurrence?",
+      "answer": "It writes a correction rather than the raw value: $\\hat v_t=S_{t-1}^\\top k_t$; $S_t=S_{t-1}+\\beta_t k_t(v_t-\\hat v_t)^\\top$."
+    },
+    {
+      "id": "day7-delta-gates",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "What do the two gates in Gated DeltaNet control?",
+      "answer": "$\\beta_t$ controls the strength of the delta correction; $\\alpha_t$ controls how much previous memory is retained (decay)."
+    },
+    {
+      "id": "day7-delta-overwrite",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "With a unit-normalised key and $\\beta=1$, what does the delta rule achieve when the state is queried using the updated key?",
+      "answer": "It retrieves exactly the new value $v_t$; associations for other non-orthogonal keys may also change."
+    },
+    {
+      "id": "day7-hybrid-attention",
+      "area": "Modern LLM Architectures",
+      "topic": "Linear and Recurrent Attention",
+      "length": "short",
+      "question": "Why combine recurrent and softmax attention layers?",
+      "answer": "Recurrent layers provide fixed-size memory and efficient processing, while softmax layers retain direct access to individual historical tokens."
+    },
+    {
+      "id": "day7-quant-w4a16",
+      "area": "Modern LLM Architectures",
+      "topic": "Quantisation",
+      "length": "short",
+      "question": "What is the difference between W4A16 and W8A8?",
+      "answer": "W4A16 stores 4-bit weights with 16-bit activations; W8A8 stores both at 8 bits and can support native low-precision matmuls."
+    },
+    {
+      "id": "day7-quant-decode",
+      "area": "Modern LLM Architectures",
+      "topic": "Quantisation",
+      "length": "short",
+      "question": "Why does weight-only quantisation often benefit decoding more than prefill?",
+      "answer": "Decoding is frequently dominated by weight reads from memory; prefill is more compute-bound and depends on efficient low-precision kernels."
+    },
+    {
+      "id": "day7-mistral-size",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "What are the approximate total and active parameter counts, layer count and context length of Mistral Large 4?",
+      "answer": "Approximately 1T total, 52B active (49B excluding embeddings and output), 72 decoder layers, up to 1M tokens."
+    },
+    {
+      "id": "day7-mistral-experts",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "What is Mistral Large 4's MoE configuration?",
+      "answer": "First FFN is dense; 71 MoE layers with 128 routed experts, four selected per token and one shared expert."
+    },
+    {
+      "id": "day7-mistral-dense-width",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "How does Mistral Large 4's dense FFN width compare with its individual routed experts?",
+      "answer": "Hidden dimension 6,144; dense intermediate dimension 24,576; each expert intermediate dimension 6,144. Four routed experts roughly match dense FFN arithmetic."
+    },
+    {
+      "id": "day7-mistral-granularity",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "Why did Mistral retain expert granularity 4 rather than 8?",
+      "answer": "Granularity 8 improved FLOP efficiency but slowed hardware throughput enough to outweigh the compute saving."
+    },
+    {
+      "id": "day7-mistral-initial-attention",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "Which attention optimisations did Mistral Large 4 initially combine, and which were removed?",
+      "answer": "Initially MLA, SWA, CLA and YOCO; surgery removed SWA and CLA restrictions and retained partial YOCO before adopting DSA."
+    },
+    {
+      "id": "day7-mistral-surgery-weights",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "How did Mistral initialise KV projections introduced when removing cache sharing?",
+      "answer": "It copied the weights from the layer previously producing the shared KV cache, then continued training."
+    },
+    {
+      "id": "day7-mistral-lerope",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "How does LeRoPE extend fixed YaRN frequency scaling?",
+      "answer": "By learning an individual frequency multiplier for each rotary dimension pair on top of YaRN-scaled frequencies."
+    },
+    {
+      "id": "day7-mistral-nope",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "Does a NoPE attention layer imply the model has no positional information?",
+      "answer": "No. It omits explicit rotary encoding in that layer; positional information may already exist in the residual stream, and the causal mask remains."
+    },
+    {
+      "id": "day7-mistral-ssmax",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "What is the purpose of SSMax in Mistral Large 4?",
+      "answer": "Learn per-head, position-dependent query scaling to adjust the sharpness of attention as the context grows."
+    },
+    {
+      "id": "day7-mistral-ep-balancing",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "Why does Mistral measure expert load balancing within each EP group instead of globally?",
+      "answer": "Global balance can hide local workload imbalances that cause slow GPUs and idle time within an EP group."
+    },
+    {
+      "id": "day7-mistral-router-replay",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "What is router replay during MoE reinforcement learning?",
+      "answer": "Record the expert indices selected during rollout generation and reuse those selections in teacher-forced training to reduce inference/training routing mismatch."
+    },
+    {
+      "id": "day7-mistral-zero2",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "Which training-state components are sharded with ZeRO-2, and why does EP still matter?",
+      "answer": "Gradients and optimiser states are sharded within relevant data-parallel groups; weights are replicated within those groups. EP separately distributes the expert weights."
+    },
+    {
+      "id": "day7-mistral-perplexity",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "What key lesson does Mistral Large 4's model surgery provide about perplexity?",
+      "answer": "Similar validation perplexity can hide materially different agentic capabilities. Evaluate architectures on the actual intended downstream tasks."
+    },
+    {
+      "id": "day7-design-long-context",
+      "area": "Modern LLM Architectures",
+      "topic": "Mistral Large 4",
+      "length": "short",
+      "question": "Why are MoE, MLA, DSA and YaRN complementary for efficient long-context inference?",
+      "answer": "MoE sparsifies FFN parameters; MLA compresses per-token KV storage; DSA sparsifies attention interactions; YaRN improves positional generalisation."
+    }
+  ]
+}

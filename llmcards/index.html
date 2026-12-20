@@ -17,7 +17,7 @@ sitemap: false
   <link rel="stylesheet" href="{{ '/assets/css/font_sans_serif.css' | relative_url }}">
   <link rel="stylesheet" href="{{ '/assets/css/style-no-dark-mode.css' | relative_url }}">
 
-  <!-- katex draws the $...$ maths in answers -->
+  <!-- katex draws the $...$ maths in questions and answers -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 
@@ -80,6 +80,7 @@ sitemap: false
     .chip { padding: 2px 8px; font-size: 11px; color: var(--muted); border: 1px solid var(--line); }
     .question { min-height: 120px; display: flex; align-items: center; justify-content: center; margin: 16px 0; text-align: center; }
     .question h2 { margin: 0; font-size: 22px; line-height: 1.35; }
+    .question code { padding: 1px 4px; font-size: 0.9em; background: var(--blue-bg); }
     .answer { padding: 14px 18px; background: var(--blue-bg); }
     .answer p, .answer ul, .answer ol { margin: 0 0 10px; }
     .answer > :last-child { margin-bottom: 0; }
@@ -534,13 +535,14 @@ sitemap: false
         $('retryWrongButton').hidden = remain === 0;
         $('retryWrongButton').textContent = `Redo wrong cards (${remain})`;
         $('finishBackButton').hidden = done === 0;
-        // list the wrong cards, built as text nodes so card text cannot inject html
+        // list the wrong cards (inlineMd escapes the card text, so it cannot inject html)
         $('revisit').hidden = remain === 0;
         $('revisitList').replaceChildren(...wrongCards().map(c => {
           const item = document.createElement('li');
           const where = document.createElement('span');
           where.textContent = `${c.area} · ${c.topic}`;
-          item.append(c.question, where);
+          item.innerHTML = inlineMd(c.question);
+          item.append(where);
           return item;
         }));
         return;
@@ -549,7 +551,7 @@ sitemap: false
       const c = state.queue[state.index];
       $('sideLabel').textContent = state.revealed ? 'Answer' : 'Question';
       $('topicLabel').textContent = `${c.area} · ${c.topic}`;
-      $('questionText').textContent = c.question;
+      $('questionText').innerHTML = inlineMd(c.question);
       $('answerText').innerHTML = markdown(c.answer);
       $('answerText').hidden = !state.revealed;
       $('tipText').textContent = state.revealed ? 'Mark whether you answered correctly.' : 'Think through your answer, then reveal it.';
